@@ -11,15 +11,52 @@ interface Props {
   className?: string;
 }
 
+/** Live tuning: a couple of seconds of buffer beats a low-latency stream that keeps stalling. */
+const LIVE_CONFIG: Partial<mpegts.Config> = {
+  enableWorker: true,
+  enableStashBuffer: true,
+  stashInitialSize: 1024 * 1024,
+  lazyLoad: false,
+  liveBufferLatencyChasing: false,
+  liveSync: false,
+  autoCleanupSourceBuffer: true,
+  autoCleanupMaxBackwardDuration: 60,
+  autoCleanupMinBackwardDuration: 30,
+};
+const START_BUFFER_S = 2; // seconds buffered before live playback starts
+const STALL_RETRY_MS = 8000; // reconnect if stuck buffering this long
+const MAX_RETRIES = 5;
+
+type Status = 'loading' | 'playing' | 'retrying' | 'failed';
+
 export function Player({ src, kind, muted = false, controls = false, className }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<Status>('loading');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => setAttempt(0), [src, kind]);
 
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    setFailed(false);
-    const fail = () => setFailed(true);
+    let disposed = false;
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    setStatus(attempt === 0 ? 'loading' : 'retrying');
+
+    const retry = () => {
+      if (disposed) return;
+      disposed = true;
+      if (attempt + 1 >= MAX_RETRIES) return setStatus('failed');
+      setStatus('retrying');
+      setTimeout(() => setAttempt((a) => a + 1), Math.min(1000 * 2 ** attempt, 8000));
+    };
+    const onWaiting = () => { clearTimeout(stallTimer); stallTimer = setTimeout(retry, STALL_RETRY_MS); };
+    const onPlaying = () => { clearTimeout(stallTimer); setStatus('playing'); };
+    video.addEventListener('waiting', onWaiting);
+    video.addEventListener('stalled', onWaiting);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('timeupdate', onPlaying);
+
     let cleanup = () => {};
     if (kind === 'hls') {
       if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -28,27 +65,49 @@ export function Player({ src, kind, muted = false, controls = false, className }
         const hls = new Hls();
         hls.loadSource(src);
         hls.attachMedia(video);
-        hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) fail(); });
+        hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) setStatus('failed'); });
         cleanup = () => hls.destroy();
       }
+      video.play().catch(() => {});
     } else if (mpegts.isSupported()) {
-      const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src, location.href).href }, { enableStashBuffer: false, liveBufferLatencyChasing: true });
-      p.on(mpegts.Events.ERROR, fail);
+      const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src, location.href).href }, LIVE_CONFIG);
+      p.on(mpegts.Events.ERROR, (type, detail) => { console.warn('[live]', type, detail); retry(); });
       p.attachMediaElement(video);
       p.load();
-      cleanup = () => { p.pause(); p.unload(); p.detachMediaElement(); p.destroy(); };
+      // Start once a little is buffered, then keep near (not at) the live edge.
+      const onProgress = () => {
+        const b = video.buffered;
+        if (b.length && b.end(b.length - 1) - video.currentTime >= START_BUFFER_S && video.paused) video.play().catch(() => {});
+      };
+      video.addEventListener('progress', onProgress);
+      stallTimer = setTimeout(retry, STALL_RETRY_MS * 2); // never started at all
+      cleanup = () => {
+        video.removeEventListener('progress', onProgress);
+        try { p.pause(); p.unload(); p.detachMediaElement(); p.destroy(); } catch { /* already torn down */ }
+      };
     } else {
       video.src = src;
+      video.play().catch(() => {});
     }
-    video.play().catch(() => {});
-    return () => { cleanup(); video.removeAttribute('src'); video.load(); };
-  }, [src, kind]);
 
+    return () => {
+      disposed = true;
+      clearTimeout(stallTimer);
+      video.removeEventListener('waiting', onWaiting);
+      video.removeEventListener('stalled', onWaiting);
+      video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('timeupdate', onPlaying);
+      cleanup();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [src, kind, attempt]);
+
+  const label = status === 'failed' ? 'No signal' : status === 'retrying' ? 'Reconnecting…' : null;
   return (
     <>
-      <video ref={ref} className={className} muted={muted} controls={controls} playsInline autoPlay onError={() => setFailed(true)} />
-      {failed ? <div className="no-signal">No signal</div> : null}
+      <video ref={ref} className={className} muted={muted} controls={controls} playsInline onError={() => setStatus('failed')} />
+      {label ? <div className="no-signal">{label}</div> : null}
     </>
   );
 }
-

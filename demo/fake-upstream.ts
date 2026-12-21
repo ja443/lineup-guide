@@ -3,6 +3,7 @@
  * so the app can be tried without a real server: `npm run demo`.
  */
 import express from 'express';
+import { spawn } from 'node:child_process';
 
 const PORT = Number(process.env.DEMO_PORT || 8899);
 const base = `http://localhost:${PORT}`;
@@ -47,6 +48,17 @@ app.get('/output/epg', (_req, res) => {
   }
   parts.push('</tv>');
   res.type('application/xml').send(parts.join(''));
+});
+
+// A real-time test pattern per channel, if ffmpeg is installed (Dispatcharr sends MPEG-TS like this).
+app.get('/stream/:id', (req, res) => {
+  const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re',
+    '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-g', '60', '-c:a', 'aac', '-f', 'mpegts', 'pipe:1']);
+  ff.on('error', () => { if (!res.headersSent) res.status(404).end(); });
+  res.type('video/mp2t');
+  ff.stdout.pipe(res);
+  req.on('close', () => ff.kill('SIGKILL'));
 });
 
 // --- Jellyfin stand-in ---

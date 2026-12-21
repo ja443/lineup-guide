@@ -96,19 +96,23 @@ app.get(/^\/api\/jf\/((?:Items|Videos)\/.+)$/, async (req, res) => {
 app.get('/api/live/:key', async (req, res) => {
   const ch = store.channel(req.params.key);
   if (!ch) return res.status(404).end();
-  await pipeUpstream(ch.url, {}, req, res);
+  // Live MPEG-TS: send bytes as they arrive, never cache.
+  req.socket.setNoDelay(true);
+  res.setHeader('Cache-Control', 'no-store');
+  await pipeUpstream(ch.url, {}, req, res, { live: true });
 });
 
-async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response) {
+async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response, opts: { live?: boolean } = {}) {
   const ac = new AbortController();
   req.on('close', () => ac.abort());
   try {
     const up = await fetch(url, { headers, signal: ac.signal, redirect: 'follow' });
     res.status(up.status);
-    for (const h of ['content-type', 'content-length', 'cache-control', 'last-modified', 'etag']) {
+    for (const h of opts.live ? ['content-type'] : ['content-type', 'content-length', 'cache-control', 'last-modified', 'etag']) {
       const v = up.headers.get(h);
       if (v) res.setHeader(h, v);
     }
+    if (opts.live) res.flushHeaders();
     if (!up.body) return res.end();
     Readable.fromWeb(up.body as any).on('error', () => res.end()).pipe(res);
   } catch (e) {
