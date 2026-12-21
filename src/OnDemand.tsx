@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Episode, type OnDemand, type OnDemandItem } from './api';
+import { api, type OnDemand, type OnDemandItem } from './api';
 import { Brand } from './Header';
 import { Player } from './Player';
 import { airingLabel } from './time';
@@ -13,20 +13,23 @@ const FILTERS = [
 ] as const;
 const COLS = 4; // featured poster takes the first column, two rows tall
 
+type Filter = (typeof FILTERS)[number]['id'];
+export interface OnDemandState { filter?: Filter; index?: number }
+
 interface Props {
   channelKey: string;
+  state: OnDemandState;
   onBack: () => void;
-  onPlay: (src: string, title: string) => void;
+  onOpenItem: (id: string, channelKey: string) => void;
 }
 
-export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
+export function OnDemandScreen({ channelKey, state, onBack, onOpenItem }: Props) {
   const [data, setData] = useState<OnDemand | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
-  const [index, setIndex] = useState(0);
+  const [filter, setFilter] = useState<Filter>(state.filter ?? 'all');
+  const [index, setIndex] = useState(state.index ?? 0);
   const [inMenu, setInMenu] = useState(false);
-  const [episodes, setEpisodes] = useState<{ item: OnDemandItem; list: Episode[] } | null>(null);
-  const episodeList = useRef<HTMLDivElement>(null);
+  Object.assign(state, { filter, index });
   const tiles = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
@@ -36,31 +39,15 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
   const items = useMemo(() => (data?.items ?? []).filter(FILTERS.find((f) => f.id === filter)!.test), [data, filter]);
   const selected = items[Math.min(index, items.length - 1)];
 
-  useEffect(() => { if (!inMenu && !episodes) tiles.current[index]?.focus(); }, [index, items, inMenu, episodes]);
+  useEffect(() => { if (!inMenu) tiles.current[index]?.focus(); }, [index, items, inMenu]);
 
-  const open = async (item: OnDemandItem) => {
-    if (item.kind === 'Movie') {
-      const { url } = await api.play(item.id);
-      onPlay(url, item.name);
-    } else {
-      setEpisodes({ item, list: await api.episodes(item.id) });
-    }
-  };
+  const open = (item: OnDemandItem) => onOpenItem(item.id, channelKey);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Backspace') {
         e.preventDefault();
-        return episodes ? setEpisodes(null) : onBack();
-      }
-      if (episodes) {
-        const step = ({ ArrowUp: -1, ArrowDown: 1, ArrowLeft: 0, ArrowRight: 0 } as Record<string, number>)[e.key];
-        if (step === undefined) return; // Enter and Tab act on the focused button as usual
-        e.preventDefault();
-        const buttons = [...(episodeList.current?.querySelectorAll('button') ?? [])];
-        const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        buttons[Math.max(0, Math.min(buttons.length - 1, at + step))]?.focus();
-        return;
+        return onBack();
       }
       const f = FILTERS.findIndex((x) => x.id === filter);
       if (inMenu) {
@@ -78,7 +65,7 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [items, index, filter, episodes, inMenu, onBack]);
+  }, [items, index, filter, inMenu, onBack]);
 
   const ch = data?.channel;
   return (
@@ -106,7 +93,7 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
         {error ? <p className="error">Couldn't load On Demand: {error}</p> : null}
         {data && !data.jellyfin ? <p className="error">Jellyfin isn't set up. Add JELLYFIN_URL and JELLYFIN_API_KEY.</p> : null}
         {data && data.jellyfin && items.length === 0 ? (
-          <p className="empty-note">Nothing from {ch?.name} in this view. Tag items <code>channel:{ch?.name}</code> in Jellyfin to add them by hand.</p>
+          <p className="empty-note">Nothing from {ch?.name} in this view. Name a Jellyfin collection “{ch?.name}”, or tag items <code>channel:{ch?.name}</code>, to add them.</p>
         ) : null}
 
         <div className="od-grid">
@@ -133,24 +120,10 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
                 {selected.nextAiring !== null ? (selected.nextAiring <= Date.now() ? ' · On now' : ` · Next airs ${airingLabel(selected.nextAiring)}`) : ''}
               </p>
             </div>
-            <button className="cta" onClick={() => open(selected)}>{selected.kind === 'Movie' ? 'Play' : 'Episodes'}</button>
+            <button className="cta" onClick={() => open(selected)}>Details</button>
           </footer>
         ) : null}
       </main>
-
-      {episodes ? (
-        <div className="episodes" role="dialog" aria-label={`${episodes.item.name} episodes`}>
-          <h2>{episodes.item.name}</h2>
-          <div className="ep-list" ref={episodeList}>
-            {episodes.list.map((ep, i) => (
-              <button key={ep.id} autoFocus={i === 0} onClick={async () => onPlay((await api.play(ep.id)).url, `${episodes.item.name}: ${ep.name}`)}>
-                <span className="ep-num">S{ep.season ?? '?'} E{ep.episode ?? '?'}</span> {ep.name}
-              </button>
-            ))}
-          </div>
-          <button className="back" onClick={() => setEpisodes(null)}>‹ Back</button>
-        </div>
-      ) : null}
     </div>
   );
 }

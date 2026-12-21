@@ -73,13 +73,14 @@ class PlayerActivity : Activity() {
         outState.putLong(POSITION, player?.currentPosition ?: position)
     }
 
-    private fun start() {
+    /** rejoin skips the recent video the server would send again, in case playback got stuck on it. */
+    private fun start(rejoin: Boolean = false) {
         release()
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, if (live) 2_000 else 1_500, 4_000)
+            .setBufferDurationsMs(30_000, 60_000, if (live) 3_000 else 2_500, if (live) 6_000 else 8_000)
             .build()
         val item = MediaItem.Builder()
-            .setUri(intent.getStringExtra(URL))
+            .setUri(intent.getStringExtra(URL) + if (live && rejoin) "?fresh=1" else "")
             .apply { if (!live) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .build()
         player = ExoPlayer.Builder(this)
@@ -109,7 +110,7 @@ class PlayerActivity : Activity() {
     private fun retry() {
         if (retries >= MAX_RETRIES) return status.setText(R.string.no_signal)
         status.setText(R.string.reconnecting)
-        handler.postDelayed({ start() }, minOf(1000L shl retries, 8000L))
+        handler.postDelayed({ start(rejoin = true) }, minOf(1000L shl retries, 8000L))
         retries++
     }
 
@@ -152,7 +153,7 @@ class PlayerActivity : Activity() {
             p.pause()
             pausedAt = System.currentTimeMillis()
         } else if (System.currentTimeMillis() - pausedAt > REJOIN_MS) {
-            start() // the buffer is stale and the server may have hung up, so rejoin live
+            start(rejoin = true) // the buffer is stale and the server may have hung up, so rejoin live
         } else {
             p.play()
         }
@@ -173,7 +174,7 @@ class PlayerActivity : Activity() {
         private const val TITLE = "title"
         private const val POSITION = "position"
         private const val MAX_RETRIES = 5
-        private const val STALL_MS = 16_000L
+        private const val STALL_MS = 12_000L
         private const val REJOIN_MS = 20_000L
 
         fun intent(context: Context, url: String, kind: String, title: String): Intent =
