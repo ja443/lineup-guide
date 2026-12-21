@@ -12,8 +12,13 @@ Jellyfin library that belong to that channel.
 
 ## Run it
 
+GitHub builds the image (`ghcr.io/ja443/lineup-guide`, amd64 and arm64) on every push to
+`main`. On your server you only need `docker-compose.yml`:
+
 ```sh
-docker compose up -d --build
+# once, because the image is private: a token with read:packages as the password
+docker login ghcr.io -u <github-username>
+docker compose pull && docker compose up -d
 ```
 
 Edit the environment in `docker-compose.yml` first:

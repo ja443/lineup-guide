@@ -1,6 +1,8 @@
 services:
   lineup-guide:
-    build: .
+    # Built by GitHub Actions on every push to main. To build locally instead, swap these two lines.
+    image: ghcr.io/ja443/lineup-guide:latest
+    # build: .
     container_name: lineup-guide
     restart: unless-stopped
     ports:
