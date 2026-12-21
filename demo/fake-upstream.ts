@@ -72,8 +72,27 @@ const library: JfItem[] = channels.flatMap((c, ci): JfItem[] => c.shows.map(([na
 library.push({ Id: 'tag-1', Name: 'Paper Boats', Type: 'Movie', ProductionYear: 2016, OfficialRating: 'PG', Studios: [], Tags: ['channel:Northwave'], DateCreated: new Date().toISOString(), ChildCount: undefined, RunTimeTicks: 5_880_000_000 * 10, ImageTags: { Primary: 'x' } });
 
 app.get('/jf/Users', (_req, res) => res.json([{ Id: 'demo-user', Policy: { IsAdministrator: true } }]));
-app.get('/jf/Items', (_req, res) => res.json({ Items: library, TotalRecordCount: library.length }));
-app.get('/jf/Shows/:id/Episodes', (req, res) => res.json({ Items: [1, 2, 3, 4, 5].map((n) => ({ Id: `${req.params.id}-e${n}`, Name: `Episode ${n}`, ParentIndexNumber: 1, IndexNumber: n })) }));
+// Two titles that never air, to show that a collection named after a channel fills its On Demand page.
+for (const [n, name] of ['Alpine Hearts', 'The Last Lift'].entries()) library.push({ ...library[2], Id: `col-${n}`, Name: name, Studios: [], ProductionYear: 2001 + n });
+app.get('/jf/Items', (req, res) => {
+  const Items = req.query.IncludeItemTypes === 'BoxSet' ? [{ Id: 'set-1', Name: 'Summit Collection', Type: 'BoxSet' }]
+    : req.query.ParentId === 'set-1' ? library.filter((i) => i.Id.startsWith('col-'))
+    : library;
+  res.json({ Items, TotalRecordCount: Items.length });
+});
+app.get('/jf/Items/:id', (req, res) => {
+  const [, seriesId, n] = /^(.*)-e(\d+)$/.exec(req.params.id) ?? [];
+  const it = library.find((x) => x.Id === (seriesId ?? req.params.id));
+  if (!it) return res.status(404).end();
+  res.json({
+    ...it, PremiereDate: `${it.ProductionYear}-06-28T00:00:00.0000000Z`, Genres: ['Drama', 'Comedy'], CommunityRating: 7.4,
+    Overview: `${it.Name} follows a small crew whose plans never survive the first act. Old friends turn up, a storm rolls in, and everyone has to decide what they are really here for.`,
+    People: ['Ada Quill', 'Ben Marlow', 'Cora Finch', 'Dev Rahal', 'Esme Vaughn'].map((Name, i) => ({ Id: `p${i}`, Name, Role: i < 4 ? `Role ${i + 1}` : '', Type: i < 4 ? 'Actor' : 'Director' })),
+    ...(it.Type === 'Series' && !n ? {} : { RunTimeTicks: 23 * 600_000_000, MediaStreams: [{ Type: 'Video', Width: 1920 }, { Type: 'Audio', Channels: 6 }] }),
+    ...(n ? { Id: req.params.id, Type: 'Episode', Name: `Episode ${n}`, SeriesId: it.Id, SeriesName: it.Name, ParentIndexNumber: Math.ceil(Number(n) / 5), IndexNumber: ((Number(n) - 1) % 5) + 1 } : {}),
+  });
+});
+app.get('/jf/Shows/:id/Episodes', (req, res) => res.json({ Items: Array.from({ length: 15 }, (_, i) => ({ Id: `${req.params.id}-e${i + 1}`, Name: `Episode ${i + 1}`, ParentIndexNumber: Math.floor(i / 5) + 1, IndexNumber: (i % 5) + 1 })) }));
 
 const palette = ['#3b4f7a', '#7a3b3b', '#3b6a5a', '#6a5a2e', '#5a3b7a', '#2e5f6a', '#7a5a3b', '#4a4a5e'];
 app.get('/jf/Items/:id/Images/Primary', (req, res) => {

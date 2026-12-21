@@ -2,7 +2,7 @@ import type { M3uChannel } from './m3u.js';
 import type { Programme } from './xmltv.js';
 import type { LibraryItem } from './jellyfin.js';
 
-export type MatchReason = 'tag' | 'studio' | 'epg';
+export type MatchReason = 'tag' | 'collection' | 'studio' | 'epg';
 export interface ChannelMatch {
   item: LibraryItem;
   reasons: MatchReason[];
@@ -33,15 +33,24 @@ export function normNetwork(s: string): string {
 
 const TAG_PREFIX = 'channel:';
 
+/** Whether a name someone typed in Jellyfin (a tag or a collection) means this channel. */
+export function namesChannel(name: string, channel: M3uChannel): boolean {
+  const own = [channel.name, channel.tvgId, channel.number].filter((x): x is string => !!x);
+  const same = (norm: (s: string) => string) => norm(name) !== '' && own.some((o) => norm(o) === norm(name));
+  // "USA Network" is nothing but suffixes, so the full name has to be tried as well.
+  return same(normTitle) || same(normNetwork);
+}
+
+/** Channel names in an item's or a collection's `channel:<name>` tags. */
+export const channelTags = (tags: string[]) =>
+  tags.filter((t) => t.toLowerCase().startsWith(TAG_PREFIX)).map((t) => t.slice(TAG_PREFIX.length));
+
 export function matchChannel(
   channel: M3uChannel,
   programmes: Programme[],
   library: LibraryItem[],
   now = Date.now(),
 ): ChannelMatch[] {
-  const channelKeys = new Set(
-    [channel.name, channel.tvgId, channel.number].filter((x): x is string => !!x).map(normNetwork),
-  );
   const network = normNetwork(channel.name);
 
   // EPG titles on this channel → earliest upcoming start (or most recent past airing).
@@ -57,9 +66,8 @@ export function matchChannel(
   const out: ChannelMatch[] = [];
   for (const item of library) {
     const reasons: MatchReason[] = [];
-    if (item.tags.some((t) => t.toLowerCase().startsWith(TAG_PREFIX) && channelKeys.has(normNetwork(t.slice(TAG_PREFIX.length))))) {
-      reasons.push('tag');
-    }
+    if (channelTags(item.tags).some((t) => namesChannel(t, channel))) reasons.push('tag');
+    if (item.collections.some((c) => namesChannel(c, channel))) reasons.push('collection');
     if (network.length >= 2 && item.studios.some((s) => normNetwork(s) === network)) reasons.push('studio');
     const air = airings.get(normTitle(item.name));
     // A movie with a year in the EPG must match that year, so remakes don't collide.

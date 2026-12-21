@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type Guide as GuideData, type Programme } from './api';
-import { Brand, useNow } from './Header';
+import { Brand, Tabs, useNow } from './Header';
 import { Player } from './Player';
 import { HALF_HOUR, clock, dayLabel, floorHalfHour } from './time';
 
@@ -14,15 +14,18 @@ interface Props {
   onFocusChange: (f: { row: number; time: number | null }) => void;
   onOpenChannel: (key: string) => void;
   onWatch: (src: string, title: string) => void;
+  onOpenItem: (id: string, channelKey: string) => void;
+  onSearch: () => void;
 }
 
 /** focus.time === null means the channel logo column has focus. */
-export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
+export function Guide({ focus, onFocusChange, onOpenChannel, onWatch, onOpenItem, onSearch }: Props) {
   const now = useNow();
   const [data, setData] = useState<GuideData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [windowStart, setWindowStart] = useState(() => floorHalfHour(Date.now()));
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [inTabs, setInTabs] = useState(false); // Up from the first channel reaches the Guide / Search tabs
 
   // Load more guide data when the window pages past what we have.
   useEffect(() => {
@@ -75,13 +78,22 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
   const activate = useCallback(() => {
     if (!channel) return;
     if (focus.time === null) onOpenChannel(channel.key);
+    else if (focused?.itemId && focused.start > Date.now()) onOpenItem(focused.itemId, channel.key); // not on yet
     else onWatch(api.liveUrl(channel.key), channel.name);
-  }, [channel, focus.time, onOpenChannel, onWatch]);
+  }, [channel, focus.time, focused, onOpenChannel, onWatch, onOpenItem]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (inTabs) {
+        const keys: Record<string, () => void> = {
+          ArrowDown: () => setInTabs(false), ArrowLeft: () => {}, ArrowUp: () => {},
+          ArrowRight: onSearch, Enter: () => setInTabs(false), Escape: () => setInTabs(false),
+        };
+        if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+        return;
+      }
       const map: Record<string, () => void> = {
-        ArrowUp: () => move(-1, 0), ArrowDown: () => move(1, 0),
+        ArrowUp: () => (row === 0 ? setInTabs(true) : move(-1, 0)), ArrowDown: () => move(1, 0),
         ArrowLeft: () => move(0, -1), ArrowRight: () => move(0, 1),
         PageUp: () => move(-VISIBLE_ROWS, 0), PageDown: () => move(VISIBLE_ROWS, 0),
         ChannelUp: () => move(-1, 0), ChannelDown: () => move(1, 0),
@@ -92,7 +104,7 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [move, activate]);
+  }, [move, activate, inTabs, row, onSearch]);
 
   const slots = useMemo(() => [0, 1, 2].map((i) => windowStart + i * HALF_HOUR), [windowStart]);
 
@@ -100,8 +112,8 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
     <div className="screen guide">
       <header className="guide-top">
         <Brand />
-        <h1 className="screen-title">Guide</h1>
-        <div className="hint">Arrows to move · OK on a logo for On Demand · OK on a show to watch</div>
+        <Tabs active="guide" focused={inTabs} onGuide={() => setInTabs(false)} onSearch={onSearch} />
+        <div className="hint">OK on a logo for On Demand · OK on a show to watch · Up from the top for Search</div>
       </header>
 
       <section className="guide-info">
@@ -138,7 +150,7 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
       <div className="grid-rows">
         {rows.map((ch, i) => {
           const r = firstRow + i;
-          const logoFocused = r === row && focus.time === null;
+          const logoFocused = !inTabs && r === row && focus.time === null;
           const progs = ch.programmes.filter((p) => p.stop > windowStart && p.start < windowStart + WINDOW);
           return (
             <div className="grid-row" key={ch.key}>
@@ -155,7 +167,7 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
                 {progs.length === 0 ? <div className="prog empty" style={{ left: 0, width: '100%' }}>{ch.name}</div> : null}
                 {progs.map((p) => {
                   const s = Math.max(p.start, windowStart), e = Math.min(p.stop, windowStart + WINDOW);
-                  const isFocused = r === row && focus.time !== null && p.start <= focusTime && p.stop > focusTime;
+                  const isFocused = !inTabs && r === row && focus.time !== null && p.start <= focusTime && p.stop > focusTime;
                   return (
                     <button
                       key={p.start}

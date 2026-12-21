@@ -23,7 +23,7 @@ const LIVE_CONFIG: Partial<mpegts.Config> = {
   autoCleanupMaxBackwardDuration: 60,
   autoCleanupMinBackwardDuration: 30,
 };
-const START_BUFFER_S = 2; // seconds buffered before live playback starts
+const START_BUFFER_S = 3; // seconds buffered before live playback starts
 const STALL_RETRY_MS = 8000; // reconnect if stuck buffering this long
 const MAX_RETRIES = 5;
 
@@ -84,7 +84,9 @@ export function Player({ src, kind, muted = false, controls = false, className }
       }
       video.play().catch(() => {});
     } else if (mpegts.isSupported()) {
-      const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src, location.href).href }, LIVE_CONFIG);
+      const url = new URL(src, location.href);
+      if (attempt > 0) url.searchParams.set('fresh', '1'); // don't replay whatever it got stuck on
+      const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: url.href }, LIVE_CONFIG);
       p.on(mpegts.Events.ERROR, (type, detail) => { console.warn('[live]', type, detail); retry(); });
       p.attachMediaElement(video);
       p.load();

@@ -54,7 +54,11 @@ Neither Jellyfin nor Plex knows which channel a title "airs on", so the app work
 2. **Guide listings** — titles in the channel's XMLTV schedule that match a library title
    (movies also match on year when the guide has one). With ErsatzTV channels this catches
    nearly everything, since the channels are built from your library.
-3. **Manual tags** — tag any item `channel:<channel name>` in Jellyfin to pin it to a channel.
+3. **Jellyfin collections** — everything in a collection named after the channel (`AMC` or `AMC Collection`),
+   or in a collection tagged `channel:<channel name>`, airing or not.
+4. **Manual tags** — tag any item `channel:<channel name>` in Jellyfin to pin it to a channel.
+
+The Search tab covers the whole library, whether or not a title belongs to a channel.
 
 Titles airing soon come first and get an "On tonight 9:00p" ribbon.
 
@@ -62,8 +66,16 @@ Titles airing soon come first and get an "On tonight 9:00p" ribbon.
 
 | Screen | Keys |
 | --- | --- |
-| Guide | Arrows move · Left past the first show selects the logo · Enter on a logo opens On Demand · Enter on a show watches it |
-| On Demand | Arrows move · Left from the first poster goes to the menu · Enter plays a movie or opens episodes · Esc/Backspace goes back |
+| Guide | Arrows move · Left past the first show selects the logo · Up from the first channel goes to the tabs · Enter on a logo opens On Demand · Enter on a show on now watches it, on a later one opens its details |
+| Search | Arrows move between the letters and the posters · or just type · Enter opens details |
+| On Demand | Arrows move · Left from the first poster goes to the menu · Enter opens details · Esc/Backspace goes back |
+| Details | Up/Down picks a section · Enter on Watch Now plays · Right goes into the episodes or showings |
+
+## Live streams
+
+The server keeps one connection per channel and shares it between viewers. It holds the last 10 seconds, so
+full screen starts with video already buffered, and it keeps the last channel open for 10 seconds after
+you leave it, so going back and forth doesn't restart it.
 
 ## Develop
 

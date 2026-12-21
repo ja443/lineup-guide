@@ -4,10 +4,13 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configFromEnv, Store } from './store.js';
+import { LiveHub } from './live.js';
 import { matchChannel } from './matcher.js';
+import { searchLibrary } from './search.js';
 
 const config = configFromEnv();
 const store = new Store(config);
+const live = new LiveHub();
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
 const NEW_DAYS = 14;
@@ -37,7 +40,7 @@ app.get('/api/guide', (req, res) => {
       logo: ch.logo,
       programmes: store.programmesFor(ch)
         .filter((p) => p.stop > start && p.start < end)
-        .map(({ channel: _c, ...p }) => p),
+        .map(({ channel: _c, ...p }) => ({ ...p, itemId: store.itemFor(p)?.id ?? null })),
     })),
   });
 });
@@ -57,6 +60,31 @@ app.get('/api/channels/:key/ondemand', (req, res) => {
       isNew: item.addedAt !== null && now - item.addedAt < NEW_DAYS * 86_400_000,
     })),
   });
+});
+
+/** The whole library, whether or not a title belongs to a channel. An empty q lists everything, A to Z. */
+app.get('/api/search', (req, res) => {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  const kind = text(req.query.kind);
+  const all = searchLibrary(store.library, text(req.query.q), kind === 'Movie' || kind === 'Series' ? kind : null);
+  const offset = Math.max(Number(req.query.offset) || 0, 0);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 60, 1), 200);
+  res.json({
+    jellyfin: Boolean(store.jellyfin),
+    total: all.length,
+    items: all.slice(offset, offset + limit).map(({ id, name, kind, year, hasPoster }) => ({ id, name, kind, year, hasPoster })),
+  });
+});
+
+/** Everything the details page shows about a movie, series or episode. */
+app.get('/api/items/:id', async (req, res) => {
+  if (!store.jellyfin) return res.status(503).json({ error: 'Jellyfin is not configured' });
+  try {
+    const details = await store.jellyfin.details(req.params.id);
+    res.json({ ...details, showings: store.showingsOf(details.seriesId ?? details.id) });
+  } catch (e) {
+    res.status(502).json({ error: String((e as Error).message) });
+  }
 });
 
 app.get('/api/items/:id/episodes', async (req, res) => {
@@ -92,27 +120,24 @@ app.get(/^\/api\/jf\/((?:Items|Videos)\/.+)$/, async (req, res) => {
   await pipeUpstream(`${jf.baseUrl}/${rest}${qs}`, { Authorization: jf.authHeader }, req, res);
 });
 
-/** Live stream for a channel, proxied so the browser avoids CORS and mixed-content problems. */
+/** Live stream for a channel, proxied so the browser avoids CORS and mixed-content problems. ?fresh=1 joins at the live edge. */
 app.get('/api/live/:key', async (req, res) => {
   const ch = store.channel(req.params.key);
   if (!ch) return res.status(404).end();
-  // Live MPEG-TS: send bytes as they arrive, never cache.
   req.socket.setNoDelay(true);
-  res.setHeader('Cache-Control', 'no-store');
-  await pipeUpstream(ch.url, {}, req, res, { live: true });
+  await live.watch(ch.key, ch.url, res, req.query.fresh === '1');
 });
 
-async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response, opts: { live?: boolean } = {}) {
+async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response) {
   const ac = new AbortController();
   req.on('close', () => ac.abort());
   try {
     const up = await fetch(url, { headers, signal: ac.signal, redirect: 'follow' });
     res.status(up.status);
-    for (const h of opts.live ? ['content-type'] : ['content-type', 'content-length', 'cache-control', 'last-modified', 'etag']) {
+    for (const h of ['content-type', 'content-length', 'cache-control', 'last-modified', 'etag']) {
       const v = up.headers.get(h);
       if (v) res.setHeader(h, v);
     }
-    if (opts.live) res.flushHeaders();
     if (!up.body) return res.end();
     Readable.fromWeb(up.body as any).on('error', () => res.end()).pipe(res);
   } catch (e) {

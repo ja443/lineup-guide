@@ -5,7 +5,7 @@ import type { Programme } from '../server/xmltv';
 import type { M3uChannel } from '../server/m3u';
 
 const item = (p: Partial<LibraryItem> & { name: string }): LibraryItem => ({
-  id: p.name, kind: 'Movie', year: null, rating: null, overview: null, studios: [], tags: [],
+  id: p.name, kind: 'Movie', year: null, rating: null, overview: null, studios: [], tags: [], collections: [],
   addedAt: null, runtimeMin: null, childCount: null, hasPoster: false, ...p,
 });
 const prog = (title: string, start: number, year: number | null = null): Programme => ({
@@ -39,6 +39,17 @@ describe('matchChannel', () => {
       ['Hidden Gem', ['tag']],
     ]);
     expect(res[0].nextAiring).toBe(NOW + 3_600_000);
+  });
+
+  it('includes everything in the channel\'s collection, airing or not', () => {
+    const res = matchChannel(channel, [], [item({ name: 'Deep Cut', collections: ['AMC'] }), item({ name: 'Other', collections: ['HBO'] })], NOW);
+    expect(res.map((r) => [r.item.id, r.reasons, r.nextAiring])).toEqual([['Deep Cut', ['collection'], null]]);
+  });
+
+  it('does not mix up channels whose names are only suffixes', () => {
+    const usa = { ...channel, name: 'USA Network', tvgId: null };
+    const res = matchChannel(usa, [], [item({ name: 'A', tags: ['channel:USA Network'] }), item({ name: 'B', tags: ['channel:TV Channel'] })], NOW);
+    expect(res.map((r) => r.item.id)).toEqual(['A']);
   });
 
   it('keeps past airings as matches without a next airing', () => {
