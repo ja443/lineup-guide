@@ -28,8 +28,8 @@ button:focus { outline: none; }
 .guide { flex-direction: column; }
 .guide-top { display: flex; align-items: center; gap: 32px; height: 40px; }
 .guide-info { display: flex; gap: 20px; height: 22vh; min-height: 140px; margin-top: 12px; }
-.preview { position: relative; aspect-ratio: 16 / 9; height: 100%; background: #000; border-radius: 4px; overflow: hidden; flex: none; }
-.preview.small { height: auto; width: 100%; }
+.preview { position: relative; width: 39.1vh; min-width: 249px; height: 100%; background: #000; border-radius: 4px; overflow: hidden; flex: none; }
+.preview.small { height: 140px; width: 100%; }
 .preview-video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .live-badge { position: absolute; top: 8px; left: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; background: #000b; padding: 3px 6px; border-radius: 2px; }
 .info-text { min-width: 0; }
@@ -88,6 +88,7 @@ button:focus { outline: none; }
 .episodes h2 { margin: 0 0 12px; }
 .ep-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .ep-list button { padding: 10px 12px; background: var(--row); }
+.ep-list button:focus { background: var(--focus); box-shadow: none; }
 .ep-num { color: var(--muted); margin-right: 10px; }
 
 /* Full-screen playback */
@@ -95,4 +96,3 @@ button:focus { outline: none; }
 .watch-video { width: 100%; height: 100%; }
 .watch-back { position: absolute; top: 16px; left: 16px; background: #000a; padding: 8px 14px; border-radius: 4px; }
 .no-signal { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; }
-.preview.small { position: relative; aspect-ratio: 16 / 9; }

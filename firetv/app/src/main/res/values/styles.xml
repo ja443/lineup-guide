@@ -1,0 +1,9 @@
+<resources>
+    <color name="bg">#0E1219</color>
+    <color name="focus">#2F6FD6</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:colorAccent">@color/focus</item>
+    </style>
+</resources>

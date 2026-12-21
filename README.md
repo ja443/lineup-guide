@@ -34,6 +34,11 @@ Edit the environment in `docker-compose.yml` first:
 
 Then open `http://<host>:8787`.
 
+## Fire TV
+
+There is a sideloadable app in [`firetv/`](firetv/README.md) that shows this guide on a Fire TV and
+plays video natively.
+
 ## Try it without a server
 
 ```sh

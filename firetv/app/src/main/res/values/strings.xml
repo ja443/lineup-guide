@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Lineup Guide</string>
+    <string name="server_title">Connect to your Lineup server</string>
+    <string name="server_help">Enter the address you use to open Lineup Guide in a browser, for example 192.168.1.50:8788</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_checking">Checking…</string>
+    <string name="server_invalid">That doesn\'t look like a server address.</string>
+    <string name="server_unreachable">Couldn\'t reach Lineup Guide at %1$s (%2$s).</string>
+    <string name="load_failed">Can\'t reach Lineup Guide at %1$s.\nCheck that the server is running and on the same network.</string>
+    <string name="retry">Try again</string>
+    <string name="change_server">Change server</string>
+    <string name="no_signal">No signal</string>
+    <string name="reconnecting">Reconnecting…</string>
+</resources>

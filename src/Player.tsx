@@ -27,6 +27,17 @@ const START_BUFFER_S = 2; // seconds buffered before live playback starts
 const STALL_RETRY_MS = 8000; // reconnect if stuck buffering this long
 const MAX_RETRIES = 5;
 
+/** False while the page is in the background (another tab, or the Fire TV home screen). */
+function usePageVisible() {
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => {
+    const onChange = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+  return visible;
+}
+
 type Status = 'loading' | 'playing' | 'retrying' | 'failed';
 
 export function Player({ src, kind, muted = false, controls = false, className }: Props) {
@@ -34,11 +45,14 @@ export function Player({ src, kind, muted = false, controls = false, className }
   const [status, setStatus] = useState<Status>('loading');
   const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => setAttempt(0), [src, kind]);
+  // Muted previews let go of the stream and the video decoder when nobody can see them.
+  const active = usePageVisible() || !muted;
+
+  useEffect(() => setAttempt(0), [src, kind, active]);
 
   useEffect(() => {
     const video = ref.current;
-    if (!video) return;
+    if (!video || !active) return;
     let disposed = false;
     let stallTimer: ReturnType<typeof setTimeout> | undefined;
     setStatus(attempt === 0 ? 'loading' : 'retrying');
@@ -101,7 +115,7 @@ export function Player({ src, kind, muted = false, controls = false, className }
       video.removeAttribute('src');
       video.load();
     };
-  }, [src, kind, attempt]);
+  }, [src, kind, attempt, active]);
 
   const label = status === 'failed' ? 'No signal' : status === 'retrying' ? 'Reconnecting…' : null;
   return (

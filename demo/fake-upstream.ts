@@ -54,7 +54,7 @@ app.get('/output/epg', (_req, res) => {
 app.get('/stream/:id', (req, res) => {
   const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re',
     '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-g', '60', '-c:a', 'aac', '-f', 'mpegts', 'pipe:1']);
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-tune', 'zerolatency', '-g', '60', '-c:a', 'aac', '-f', 'mpegts', 'pipe:1']);
   ff.on('error', () => { if (!res.headersSent) res.status(404).end(); });
   res.type('video/mp2t');
   ff.stdout.pipe(res);
