@@ -26,6 +26,7 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
   const [index, setIndex] = useState(0);
   const [inMenu, setInMenu] = useState(false);
   const [episodes, setEpisodes] = useState<{ item: OnDemandItem; list: Episode[] } | null>(null);
+  const episodeList = useRef<HTMLDivElement>(null);
   const tiles = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
   const items = useMemo(() => (data?.items ?? []).filter(FILTERS.find((f) => f.id === filter)!.test), [data, filter]);
   const selected = items[Math.min(index, items.length - 1)];
 
-  useEffect(() => { if (!inMenu) tiles.current[index]?.focus(); }, [index, items, inMenu]);
+  useEffect(() => { if (!inMenu && !episodes) tiles.current[index]?.focus(); }, [index, items, inMenu, episodes]);
 
   const open = async (item: OnDemandItem) => {
     if (item.kind === 'Movie') {
@@ -52,7 +53,15 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
         e.preventDefault();
         return episodes ? setEpisodes(null) : onBack();
       }
-      if (episodes) return; // the episode list uses normal focus/Tab
+      if (episodes) {
+        const step = ({ ArrowUp: -1, ArrowDown: 1, ArrowLeft: 0, ArrowRight: 0 } as Record<string, number>)[e.key];
+        if (step === undefined) return; // Enter and Tab act on the focused button as usual
+        e.preventDefault();
+        const buttons = [...(episodeList.current?.querySelectorAll('button') ?? [])];
+        const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        buttons[Math.max(0, Math.min(buttons.length - 1, at + step))]?.focus();
+        return;
+      }
       const f = FILTERS.findIndex((x) => x.id === filter);
       if (inMenu) {
         const step = ({ ArrowUp: -1, ArrowDown: 1 } as Record<string, number>)[e.key];
@@ -132,7 +141,7 @@ export function OnDemandScreen({ channelKey, onBack, onPlay }: Props) {
       {episodes ? (
         <div className="episodes" role="dialog" aria-label={`${episodes.item.name} episodes`}>
           <h2>{episodes.item.name}</h2>
-          <div className="ep-list">
+          <div className="ep-list" ref={episodeList}>
             {episodes.list.map((ep, i) => (
               <button key={ep.id} autoFocus={i === 0} onClick={async () => onPlay((await api.play(ep.id)).url, `${episodes.item.name}: ${ep.name}`)}>
                 <span className="ep-num">S{ep.season ?? '?'} E{ep.episode ?? '?'}</span> {ep.name}

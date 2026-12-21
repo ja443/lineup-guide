@@ -84,7 +84,9 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch }: Props) {
         ArrowUp: () => move(-1, 0), ArrowDown: () => move(1, 0),
         ArrowLeft: () => move(0, -1), ArrowRight: () => move(0, 1),
         PageUp: () => move(-VISIBLE_ROWS, 0), PageDown: () => move(VISIBLE_ROWS, 0),
-        Enter: activate,
+        ChannelUp: () => move(-1, 0), ChannelDown: () => move(1, 0),
+        MediaRewind: () => move(-VISIBLE_ROWS, 0), MediaFastForward: () => move(VISIBLE_ROWS, 0),
+        Enter: activate, MediaPlayPause: activate,
       };
       if (map[e.key]) { e.preventDefault(); map[e.key](); }
     };
