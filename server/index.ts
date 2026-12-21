@@ -1,0 +1,128 @@
+import express from 'express';
+import { Readable } from 'node:stream';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { configFromEnv, Store } from './store.js';
+import { matchChannel } from './matcher.js';
+
+const config = configFromEnv();
+const store = new Store(config);
+const app = express();
+const PORT = Number(process.env.PORT || 8787);
+const NEW_DAYS = 14;
+
+app.get('/api/status', (_req, res) => {
+  res.json({
+    channels: store.channels.length,
+    programmes: store.epg.programmes.length,
+    libraryItems: store.library.length,
+    jellyfin: Boolean(store.jellyfin),
+    ...store.lastRefresh,
+  });
+});
+
+/** Channels with programmes overlapping [start, start + hours). */
+app.get('/api/guide', (req, res) => {
+  const start = Number(req.query.start) || Date.now();
+  const hours = Math.min(Number(req.query.hours) || 3, 24);
+  const end = start + hours * 3_600_000;
+  res.json({
+    start,
+    end,
+    channels: store.channels.map((ch) => ({
+      key: ch.key,
+      number: ch.number,
+      name: ch.name,
+      logo: ch.logo,
+      programmes: store.programmesFor(ch)
+        .filter((p) => p.stop > start && p.start < end)
+        .map(({ channel: _c, ...p }) => p),
+    })),
+  });
+});
+
+app.get('/api/channels/:key/ondemand', (req, res) => {
+  const ch = store.channel(req.params.key);
+  if (!ch) return res.status(404).json({ error: 'Unknown channel' });
+  const now = Date.now();
+  const matches = matchChannel(ch, store.programmesFor(ch), store.library, now);
+  res.json({
+    channel: { key: ch.key, number: ch.number, name: ch.name, logo: ch.logo },
+    jellyfin: Boolean(store.jellyfin),
+    items: matches.map(({ item, reasons, nextAiring }) => ({
+      ...item,
+      reasons,
+      nextAiring,
+      isNew: item.addedAt !== null && now - item.addedAt < NEW_DAYS * 86_400_000,
+    })),
+  });
+});
+
+app.get('/api/items/:id/episodes', async (req, res) => {
+  if (!store.jellyfin) return res.status(503).json({ error: 'Jellyfin is not configured' });
+  try {
+    res.json(await store.jellyfin.episodes(req.params.id));
+  } catch (e) {
+    res.status(502).json({ error: String((e as Error).message) });
+  }
+});
+
+/** HLS URL for a library item, routed through the Jellyfin proxy below so the API key stays on the server. */
+app.get('/api/play/:id', (req, res) => {
+  const id = encodeURIComponent(req.params.id);
+  const q = new URLSearchParams({
+    MediaSourceId: req.params.id,
+    DeviceId: 'lineup-guide',
+    PlaySessionId: randomUUID().replace(/-/g, ''),
+    VideoCodec: 'h264',
+    AudioCodec: 'aac',
+    TranscodingMaxAudioChannels: '2',
+    SegmentContainer: 'ts',
+  });
+  res.json({ url: `/api/jf/Videos/${id}/master.m3u8?${q}` });
+});
+
+/** Read-only pass-through for posters and video only, never the rest of the Jellyfin API. */
+app.get(/^\/api\/jf\/((?:Items|Videos)\/.+)$/, async (req, res) => {
+  const jf = store.jellyfin;
+  if (!jf) return res.status(503).end();
+  const rest = (req.params as unknown as string[])[0];
+  const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+  await pipeUpstream(`${jf.baseUrl}/${rest}${qs}`, { Authorization: jf.authHeader }, req, res);
+});
+
+/** Live stream for a channel, proxied so the browser avoids CORS and mixed-content problems. */
+app.get('/api/live/:key', async (req, res) => {
+  const ch = store.channel(req.params.key);
+  if (!ch) return res.status(404).end();
+  await pipeUpstream(ch.url, {}, req, res);
+});
+
+async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response) {
+  const ac = new AbortController();
+  req.on('close', () => ac.abort());
+  try {
+    const up = await fetch(url, { headers, signal: ac.signal, redirect: 'follow' });
+    res.status(up.status);
+    for (const h of ['content-type', 'content-length', 'cache-control', 'last-modified', 'etag']) {
+      const v = up.headers.get(h);
+      if (v) res.setHeader(h, v);
+    }
+    if (!up.body) return res.end();
+    Readable.fromWeb(up.body as any).on('error', () => res.end()).pipe(res);
+  } catch (e) {
+    if (!ac.signal.aborted && !res.headersSent) res.status(502).json({ error: String((e as Error).message) });
+  }
+}
+
+// Production: serve the built client.
+if (process.env.NODE_ENV === 'production') {
+  const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+  app.use(express.static(dist));
+  app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
+await store.refreshAll();
+setInterval(() => void store.refreshAll(), config.refreshMinutes * 60_000).unref();
+app.listen(PORT, () => console.log(`Lineup Guide on http://localhost:${PORT}`));

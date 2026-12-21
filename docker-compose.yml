@@ -1,0 +1,17 @@
+services:
+  lineup-guide:
+    build: .
+    container_name: lineup-guide
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      # From Dispatcharr: copy the M3U and EPG (XMLTV) URLs it gives you.
+      M3U_URL: "http://dispatcharr:9191/output/m3u"
+      XMLTV_URL: "http://dispatcharr:9191/output/epg"
+      # Jellyfin: Dashboard → API Keys → +
+      JELLYFIN_URL: "http://jellyfin:8096"
+      JELLYFIN_API_KEY: "change-me"
+      # Optional: whose library view to use (defaults to the first admin user).
+      # JELLYFIN_USER_ID: ""
+      REFRESH_MINUTES: "30"
