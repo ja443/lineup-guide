@@ -23,7 +23,7 @@ export interface SearchState { query?: string; kind?: string; area?: Area; pad?:
 interface Props {
   state: SearchState;
   onBack: () => void;
-  onOpenItem: (id: string, channelKey: string | null) => void;
+  onOpenItem: (id: string) => void;
 }
 
 export function Search({ state, onBack, onOpenItem }: Props) {
@@ -110,7 +110,7 @@ export function Search({ state, onBack, onOpenItem }: Props) {
       case 'ArrowDown': jump(index + COLS); return true;
       case 'PageUp': case 'MediaRewind': jump(index - COLS * 2); return true;
       case 'PageDown': case 'MediaFastForward': jump(index + COLS * 2); return true;
-      case 'Enter': if (items[index]) onOpenItem(items[index].id, null); return true;
+      case 'Enter': if (items[index]) onOpenItem(items[index].id); return true;
     }
     return false;
   });
@@ -147,7 +147,7 @@ export function Search({ state, onBack, onOpenItem }: Props) {
               key={it.id}
               ref={(el) => { tiles.current[i] = el; }}
               className={`result${area === 'results' && i === index ? ' focused' : ''}`}
-              onClick={() => { setArea('results'); setIndex(i); onOpenItem(it.id, null); }}
+              onClick={() => { setArea('results'); setIndex(i); onOpenItem(it.id); }}
             >
               <span className="result-poster">{it.hasPoster ? <img src={api.posterUrl(it.id, 360)} alt="" loading="lazy" /> : <span className="tile-title">{it.name}</span>}</span>
               <span className="result-name">{it.name}</span>

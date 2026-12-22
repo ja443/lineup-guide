@@ -73,9 +73,17 @@ Titles airing soon come first and get an "On tonight 9:00p" ribbon.
 
 ## Live streams
 
+The corner of every screen plays the last channel watched. It doesn't follow the focus, because every channel
+passed would start another stream at the source.
+
 The server keeps one connection per channel and shares it between viewers. It holds the last 10 seconds, so
-full screen starts with video already buffered, and it keeps the last channel open for 10 seconds after
-you leave it, so going back and forth doesn't restart it.
+full screen starts with video already buffered. A channel stays open for 10 seconds after everyone leaves it,
+or until another one is opened, so changing channel works with a one-stream limit. If the source isn't ready,
+the server keeps trying for 45 seconds.
+
+**If a channel buffers**, open `http://<server>:8788/api/live` while it plays, or read `docker logs lineup-guide`
+after leaving it. A `speed` under 1 means the video arrives slower than it plays, so the slowdown is in ErsatzTV or
+Dispatcharr. With a speed of 1 or more, look at the network or the player.
 
 ## Develop
 

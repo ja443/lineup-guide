@@ -18,8 +18,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 
 /** Full-screen playback of a live channel ("ts") or a library title ("hls") with the device's own decoders. */
@@ -31,6 +34,7 @@ class PlayerActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
     private var retries = 0
+    private var started = false // whether this connection has shown any video
     private var position = 0L
     private var pausedAt = 0L
     private val live get() = intent.getStringExtra(KIND) == "ts"
@@ -76,8 +80,10 @@ class PlayerActivity : Activity() {
     /** rejoin skips the recent video the server would send again, in case playback got stuck on it. */
     private fun start(rejoin: Boolean = false) {
         release()
+        started = false
+        if (live && retries == 0) status.setText(R.string.tuning)
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 60_000, if (live) 3_000 else 2_500, if (live) 6_000 else 8_000)
+            .setBufferDurationsMs(30_000, 60_000, if (live) 4_000 else 2_500, 8_000)
             .build()
         val item = MediaItem.Builder()
             .setUri(intent.getStringExtra(URL) + if (live && rejoin) "?fresh=1" else "")
@@ -85,6 +91,8 @@ class PlayerActivity : Activity() {
             .build()
         player = ExoPlayer.Builder(this)
             .setLoadControl(load)
+            // The server keeps trying a slow channel for 45 seconds, so wait for it instead of starting over.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, DefaultHttpDataSource.Factory().setReadTimeoutMs(60_000))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .build()
             .also {
@@ -119,11 +127,12 @@ class PlayerActivity : Activity() {
             handler.removeCallbacks(stalled)
             when (state) {
                 Player.STATE_READY -> {
+                    started = true
                     status.text = null
                     // Only a stream that keeps going has recovered.
                     handler.postDelayed({ if (player?.isPlaying == true) retries = 0 }, 10_000)
                 }
-                Player.STATE_BUFFERING -> if (live) handler.postDelayed(stalled, STALL_MS)
+                Player.STATE_BUFFERING -> if (live) handler.postDelayed(stalled, if (started) STALL_MS else START_MS)
                 Player.STATE_ENDED -> if (live) retry() else finish()
             }
         }
@@ -174,7 +183,8 @@ class PlayerActivity : Activity() {
         private const val TITLE = "title"
         private const val POSITION = "position"
         private const val MAX_RETRIES = 5
-        private const val STALL_MS = 12_000L
+        private const val STALL_MS = 20_000L
+        private const val START_MS = 60_000L
         private const val REJOIN_MS = 20_000L
 
         fun intent(context: Context, url: String, kind: String, title: String): Intent =
