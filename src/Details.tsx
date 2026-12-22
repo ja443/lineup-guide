@@ -10,13 +10,12 @@ export interface DetailsState { section?: Section; row?: number; inList?: boolea
 
 interface Props {
   id: string;
-  /** Channel to keep playing in the corner, if the title was opened from one. */
-  channelKey: string | null;
+  tuned: string | null;
   state: DetailsState;
   onBack: () => void;
-  onOpenItem: (id: string, channelKey: string | null) => void;
+  onOpenItem: (id: string) => void;
   onPlay: (src: string, title: string) => void;
-  onWatchLive: (src: string, title: string) => void;
+  onWatchLive: (key: string, title: string) => void;
 }
 
 const episodeNumber = (season: number | null, episode: number | null) =>
@@ -25,7 +24,7 @@ const episodeNumber = (season: number | null, episode: number | null) =>
 /** Jellyfin gives a premiere as midnight UTC, so it has to be read as UTC to stay on the right day. */
 const dateLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-export function Details({ id, channelKey, state, onBack, onOpenItem, onPlay, onWatchLive }: Props) {
+export function Details({ id, tuned, state, onBack, onOpenItem, onPlay, onWatchLive }: Props) {
   const [item, setItem] = useState<Item | null>(null);
   const [episodes, setEpisodes] = useState<Episode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,8 +65,8 @@ export function Details({ id, channelKey, state, onBack, onOpenItem, onPlay, onW
   };
 
   const list: Array<() => void> =
-    section === 'seasons' ? (episodes ?? []).map((e) => () => onOpenItem(e.id, channelKey))
-    : section === 'showings' ? (item?.showings ?? []).map((s) => () => { if (s.start <= Date.now()) onWatchLive(api.liveUrl(s.key), s.name); })
+    section === 'seasons' ? (episodes ?? []).map((e) => () => onOpenItem(e.id))
+    : section === 'showings' ? (item?.showings ?? []).map((s) => () => { if (s.start <= Date.now()) onWatchLive(s.key, s.name); })
     : [];
   const at = Math.min(row, Math.max(list.length - 1, 0));
 
@@ -110,9 +109,9 @@ export function Details({ id, channelKey, state, onBack, onOpenItem, onPlay, onW
     <div className="screen details">
       <aside className="od-menu">
         <Brand />
-        {channelKey ? (
+        {tuned ? (
           <div className="preview small">
-            <Player key={channelKey} src={api.liveUrl(channelKey)} kind="ts" muted className="preview-video" />
+            <Player key={tuned} src={api.liveUrl(tuned)} kind="ts" muted className="preview-video" />
           </div>
         ) : null}
         <nav>

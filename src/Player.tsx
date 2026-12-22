@@ -23,8 +23,9 @@ const LIVE_CONFIG: Partial<mpegts.Config> = {
   autoCleanupMaxBackwardDuration: 60,
   autoCleanupMinBackwardDuration: 30,
 };
-const START_BUFFER_S = 3; // seconds buffered before live playback starts
-const STALL_RETRY_MS = 8000; // reconnect if stuck buffering this long
+const START_BUFFER_S = 4; // seconds buffered before live playback starts
+const STALL_RETRY_MS = 15_000; // reconnect if stuck buffering this long
+const START_TIMEOUT_MS = 60_000; // the server keeps trying a channel for 45 seconds
 const MAX_RETRIES = 5;
 
 /** False while the page is in the background (another tab, or the Fire TV home screen). */
@@ -96,7 +97,7 @@ export function Player({ src, kind, muted = false, controls = false, className }
         if (b.length && b.end(b.length - 1) - video.currentTime >= START_BUFFER_S && video.paused) video.play().catch(() => {});
       };
       video.addEventListener('progress', onProgress);
-      stallTimer = setTimeout(retry, STALL_RETRY_MS * 2); // never started at all
+      stallTimer = setTimeout(retry, START_TIMEOUT_MS); // never started at all
       cleanup = () => {
         video.removeEventListener('progress', onProgress);
         try { p.pause(); p.unload(); p.detachMediaElement(); p.destroy(); } catch { /* already torn down */ }
@@ -119,7 +120,7 @@ export function Player({ src, kind, muted = false, controls = false, className }
     };
   }, [src, kind, attempt, active]);
 
-  const label = status === 'failed' ? 'No signal' : status === 'retrying' ? 'Reconnecting…' : null;
+  const label = status === 'failed' ? 'No signal' : status === 'retrying' ? 'Reconnecting…' : kind === 'ts' && status === 'loading' ? 'Tuning…' : null;
   return (
     <>
       <video ref={ref} className={className} muted={muted} controls={controls} playsInline onError={() => setStatus('failed')} />

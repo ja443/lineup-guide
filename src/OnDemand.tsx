@@ -18,12 +18,13 @@ export interface OnDemandState { filter?: Filter; index?: number }
 
 interface Props {
   channelKey: string;
+  tuned: string | null;
   state: OnDemandState;
   onBack: () => void;
-  onOpenItem: (id: string, channelKey: string) => void;
+  onOpenItem: (id: string) => void;
 }
 
-export function OnDemandScreen({ channelKey, state, onBack, onOpenItem }: Props) {
+export function OnDemandScreen({ channelKey, tuned, state, onBack, onOpenItem }: Props) {
   const [data, setData] = useState<OnDemand | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>(state.filter ?? 'all');
@@ -41,7 +42,7 @@ export function OnDemandScreen({ channelKey, state, onBack, onOpenItem }: Props)
 
   useEffect(() => { if (!inMenu) tiles.current[index]?.focus(); }, [index, items, inMenu]);
 
-  const open = (item: OnDemandItem) => onOpenItem(item.id, channelKey);
+  const open = (item: OnDemandItem) => onOpenItem(item.id);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -73,7 +74,7 @@ export function OnDemandScreen({ channelKey, state, onBack, onOpenItem }: Props)
       <aside className="od-menu">
         <Brand />
         <div className="preview small">
-          <Player key={channelKey} src={api.liveUrl(channelKey)} kind="ts" muted className="preview-video" />
+          {tuned ? <Player key={tuned} src={api.liveUrl(tuned)} kind="ts" muted className="preview-video" /> : null}
         </div>
         <nav>
           {FILTERS.map((f) => (

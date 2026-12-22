@@ -2,7 +2,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterEach, expect, it } from 'vitest';
-import { LiveHub } from '../server/live';
+import { LiveHub, type HubOptions } from '../server/live';
+import { TsClock } from '../server/tsclock';
 
 const servers: http.Server[] = [];
 afterEach(() => servers.splice(0).forEach((s) => { s.closeAllConnections(); s.close(); }));
@@ -15,16 +16,18 @@ const until = async (done: () => boolean) => {
   expect(done()).toBe(true);
 };
 
-async function setup() {
-  const stats = { opened: 0, open: 0 };
+async function setup({ limit = Infinity, startAfter = 0, options = {} as HubOptions } = {}) {
+  const stats = { opened: 0, open: 0, refused: 0 };
+  const born = Date.now();
   const upstream = await listen((req, res) => {
-    if (req.url === '/bad') return void res.writeHead(503).end();
+    if (req.url === '/bad') return void res.writeHead(404).end();
+    if (stats.open >= limit || Date.now() - born < startAfter) { stats.refused++; return void res.writeHead(503).end(); }
     stats.opened++; stats.open++;
     res.writeHead(200, { 'content-type': 'video/mp2t' });
     const t = setInterval(() => res.write(Buffer.alloc(188, 0x47)), 5);
     req.on('close', () => { clearInterval(t); stats.open--; });
   });
-  const hub = new LiveHub();
+  const hub = new LiveHub({ retryMs: 50, ...options });
   const app = express();
   app.get('/:ch', (req, res) => hub.watch(req.params.ch, `${upstream}/${req.params.ch}`, res));
   const base = await listen(app);
@@ -49,15 +52,41 @@ it('continues one upstream from preview to full screen, with recent video up fro
   expect(stats.opened).toBe(1);
 });
 
-it('keeps only the last abandoned channel open', async () => {
-  const { stats, view } = await setup();
+it('changes channel at once when only one stream is allowed', async () => {
+  const { stats, view } = await setup({ limit: 1 });
   for (const ch of ['a', 'b', 'c']) {
     const v = view(ch);
     await until(() => v.seen.bytes > 0);
     v.leave();
+    await new Promise((r) => setTimeout(r, 30));
   }
-  await until(() => stats.open === 1);
-  expect(stats.opened).toBe(3);
+  expect(stats).toMatchObject({ opened: 3, open: 1 });
+});
+
+it('keeps a viewer waiting with filler while the source is not ready', async () => {
+  const { stats, view } = await setup({ startAfter: 400, options: { fillerAfterMs: 50 } });
+  const v = view('a');
+  await until(() => v.seen.bytes > 0);
+  expect(stats.opened).toBe(0);
+  await until(() => stats.opened === 1);
+  expect(stats.refused).toBeGreaterThan(1);
+});
+
+it('compares the video clock with the bytes it gets', () => {
+  const packet = (seconds: number) => {
+    const p = Buffer.alloc(188, 0xff);
+    const pcr = Math.round(seconds * 90_000);
+    p.set([0x47, 0x01, 0x00, 0x20, 183, 0x10]);
+    p.writeUInt32BE(Math.floor(pcr / 2), 6);
+    p[10] = (pcr % 2) << 7;
+    return p;
+  };
+  const clock = new TsClock();
+  const all = Buffer.concat([10, 11, 12, 500, 501].map(packet));
+  clock.push(all.subarray(0, 300)); // split inside a packet
+  clock.push(all.subarray(300));
+  expect(clock.mediaSeconds).toBeCloseTo(3);
+  expect(clock.jumps).toBe(1);
 });
 
 it('reports a channel that will not start, and can try again', async () => {

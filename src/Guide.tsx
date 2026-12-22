@@ -7,24 +7,25 @@ import { HALF_HOUR, clock, dayLabel, floorHalfHour } from './time';
 const WINDOW = 3 * HALF_HOUR; // 90 minutes on screen, like the 2017 grid
 const FETCH_HOURS = 6;
 const VISIBLE_ROWS = 8;
-const PREVIEW_DELAY = 1200;
 
 interface Props {
+  /** The channel playing in the corner: the last one watched, as on a satellite box. */
+  tuned: string | null;
+  onTune: (key: string) => void;
   focus: { row: number; time: number | null };
   onFocusChange: (f: { row: number; time: number | null }) => void;
   onOpenChannel: (key: string) => void;
-  onWatch: (src: string, title: string) => void;
-  onOpenItem: (id: string, channelKey: string) => void;
+  onWatch: (key: string, title: string) => void;
+  onOpenItem: (id: string) => void;
   onSearch: () => void;
 }
 
 /** focus.time === null means the channel logo column has focus. */
-export function Guide({ focus, onFocusChange, onOpenChannel, onWatch, onOpenItem, onSearch }: Props) {
+export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWatch, onOpenItem, onSearch }: Props) {
   const now = useNow();
   const [data, setData] = useState<GuideData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [windowStart, setWindowStart] = useState(() => floorHalfHour(Date.now()));
-  const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [inTabs, setInTabs] = useState(false); // Up from the first channel reaches the Guide / Search tabs
 
   // Load more guide data when the window pages past what we have.
@@ -41,12 +42,11 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch, onOpenItem
   const firstRow = Math.max(0, Math.min(row - 3, channels.length - VISIBLE_ROWS));
   const rows = channels.slice(firstRow, firstRow + VISIBLE_ROWS);
 
-  // Live preview follows focus after a short pause.
+  // The corner doesn't follow the focus: every channel passed would start another stream at the source.
+  const tunedChannel = channels.find((c) => c.key === tuned);
   useEffect(() => {
-    if (!channel) return;
-    const t = setTimeout(() => setPreviewKey(channel.key), PREVIEW_DELAY);
-    return () => clearTimeout(t);
-  }, [channel?.key]);
+    if (channels.length && !tunedChannel) onTune(channels[0].key);
+  }, [channels, tunedChannel, onTune]);
 
   const move = useCallback((dRow: number, dir: -1 | 0 | 1) => {
     if (!channel) return;
@@ -78,8 +78,8 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch, onOpenItem
   const activate = useCallback(() => {
     if (!channel) return;
     if (focus.time === null) onOpenChannel(channel.key);
-    else if (focused?.itemId && focused.start > Date.now()) onOpenItem(focused.itemId, channel.key); // not on yet
-    else onWatch(api.liveUrl(channel.key), channel.name);
+    else if (focused?.itemId && focused.start > Date.now()) onOpenItem(focused.itemId); // not on yet
+    else onWatch(channel.key, channel.name);
   }, [channel, focus.time, focused, onOpenChannel, onWatch, onOpenItem]);
 
   useEffect(() => {
@@ -118,8 +118,8 @@ export function Guide({ focus, onFocusChange, onOpenChannel, onWatch, onOpenItem
 
       <section className="guide-info">
         <div className="preview">
-          {previewKey ? <Player key={previewKey} src={api.liveUrl(previewKey)} kind="ts" muted className="preview-video" /> : null}
-          <span className="live-badge">LIVE</span>
+          {tunedChannel ? <Player key={tunedChannel.key} src={api.liveUrl(tunedChannel.key)} kind="ts" muted className="preview-video" /> : null}
+          <span className="live-badge">{tunedChannel ? [tunedChannel.number, tunedChannel.name].filter(Boolean).join(' ') : 'LIVE'}</span>
         </div>
         <div className="info-text">
           {error ? <p className="error">Couldn't load the guide: {error}</p> : null}

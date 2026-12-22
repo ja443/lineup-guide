@@ -120,12 +120,17 @@ app.get(/^\/api\/jf\/((?:Items|Videos)\/.+)$/, async (req, res) => {
   await pipeUpstream(`${jf.baseUrl}/${rest}${qs}`, { Authorization: jf.authHeader }, req, res);
 });
 
+/** Open live streams and how well they keep up, to tell a slow source from a slow player. */
+app.get('/api/live', (_req, res) => {
+  res.json(live.status().map((s) => ({ ...s, channel: store.channel(s.channel)?.name ?? s.channel })));
+});
+
 /** Live stream for a channel, proxied so the browser avoids CORS and mixed-content problems. ?fresh=1 joins at the live edge. */
-app.get('/api/live/:key', async (req, res) => {
+app.get('/api/live/:key', (req, res) => {
   const ch = store.channel(req.params.key);
   if (!ch) return res.status(404).end();
   req.socket.setNoDelay(true);
-  await live.watch(ch.key, ch.url, res, req.query.fresh === '1');
+  live.watch(ch.key, ch.url, res, req.query.fresh === '1');
 });
 
 async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response) {
