@@ -18,6 +18,7 @@ export interface Epg { channels: EpgChannel[]; programmes: Programme[] }
 
 const parser = new XMLParser({
   ignoreAttributes: false,
+  htmlEntities: true, // also decodes &#39;, which Antennarr writes for every apostrophe
   attributeNamePrefix: '@',
   textNodeName: '#text',
   isArray: (name) => ['channel', 'programme', 'display-name', 'category', 'episode-num', 'title', 'sub-title', 'desc', 'rating', 'icon'].includes(name),

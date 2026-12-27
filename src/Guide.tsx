@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, type Guide as GuideData, type Programme } from './api';
-import { Brand, Tabs, useNow } from './Header';
+import { api, type ChannelList, type Guide as GuideData, type Programme } from './api';
+import { Brand, ListSwitch, Tabs, useNow } from './Header';
 import { Player } from './Player';
 import { HALF_HOUR, clock, dayLabel, floorHalfHour } from './time';
 
@@ -8,12 +8,17 @@ const WINDOW = 3 * HALF_HOUR; // 90 minutes on screen, like the 2017 grid
 const FETCH_HOURS = 6;
 const VISIBLE_ROWS = 8;
 
+export interface GuideFocus { row: number; time: number | null }
+
 interface Props {
+  lists: ChannelList[];
+  list: ChannelList;
+  onList: (id: string) => void;
   /** The channel playing in the corner: the last one watched, as on a satellite box. */
   tuned: string | null;
   onTune: (key: string) => void;
-  focus: { row: number; time: number | null };
-  onFocusChange: (f: { row: number; time: number | null }) => void;
+  focus: GuideFocus;
+  onFocusChange: (f: GuideFocus) => void;
   onOpenChannel: (key: string) => void;
   onWatch: (key: string, title: string) => void;
   onOpenItem: (id: string) => void;
@@ -21,18 +26,21 @@ interface Props {
 }
 
 /** focus.time === null means the channel logo column has focus. */
-export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWatch, onOpenItem, onSearch }: Props) {
+export function Guide({ lists, list, onList, tuned, onTune, focus, onFocusChange, onOpenChannel, onWatch, onOpenItem, onSearch }: Props) {
   const now = useNow();
   const [data, setData] = useState<GuideData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [windowStart, setWindowStart] = useState(() => floorHalfHour(Date.now()));
   const [inTabs, setInTabs] = useState(false); // Up from the first channel reaches the Guide / Search tabs
+  const [listFocus, setListFocus] = useState<number | null>(null); // Left from the tabs reaches the channel lists
+  const hasSwitch = lists.length > 1;
+  const leaveTop = () => { setInTabs(false); setListFocus(null); };
 
   // Load more guide data when the window pages past what we have.
   useEffect(() => {
     if (data && windowStart >= data.start && windowStart + WINDOW <= data.end) return;
-    api.guide(windowStart, FETCH_HOURS).then(setData, (e) => setError(String(e.message)));
-  }, [windowStart, data]);
+    api.guide(list.id, windowStart, FETCH_HOURS).then(setData, (e) => setError(String(e.message)));
+  }, [list.id, windowStart, data]);
 
   const channels = data?.channels ?? [];
   const row = Math.min(focus.row, Math.max(channels.length - 1, 0));
@@ -75,19 +83,27 @@ export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWa
     }
   }, [channel, channels.length, row, focus.time, windowStart, now, onFocusChange]);
 
+  /** A logo opens the channel's On Demand page, or plays the channel when its list has none. */
+  const openLogo = useCallback((key: string, name: string) => (list.onDemand ? onOpenChannel(key) : onWatch(key, name)), [list.onDemand, onOpenChannel, onWatch]);
+
   const activate = useCallback(() => {
     if (!channel) return;
-    if (focus.time === null) onOpenChannel(channel.key);
+    if (focus.time === null) openLogo(channel.key, channel.name);
     else if (focused?.itemId && focused.start > Date.now()) onOpenItem(focused.itemId); // not on yet
     else onWatch(channel.key, channel.name);
-  }, [channel, focus.time, focused, onOpenChannel, onWatch, onOpenItem]);
+  }, [channel, focus.time, focused, openLogo, onWatch, onOpenItem]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (inTabs) {
-        const keys: Record<string, () => void> = {
-          ArrowDown: () => setInTabs(false), ArrowLeft: () => {}, ArrowUp: () => {},
-          ArrowRight: onSearch, Enter: () => setInTabs(false), Escape: () => setInTabs(false),
+        const keys: Record<string, () => void> = listFocus === null ? {
+          ArrowDown: leaveTop, ArrowUp: () => {}, ArrowRight: onSearch, Enter: leaveTop, Escape: leaveTop,
+          ArrowLeft: () => { if (hasSwitch) setListFocus(lists.length - 1); },
+        } : {
+          ArrowDown: leaveTop, ArrowUp: () => {}, Escape: leaveTop,
+          ArrowLeft: () => setListFocus(Math.max(0, listFocus - 1)),
+          ArrowRight: () => setListFocus(listFocus + 1 < lists.length ? listFocus + 1 : null),
+          Enter: () => { leaveTop(); onList(lists[listFocus].id); },
         };
         if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
         return;
@@ -104,7 +120,7 @@ export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWa
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [move, activate, inTabs, row, onSearch]);
+  }, [move, activate, inTabs, listFocus, lists, hasSwitch, row, onSearch, onList]);
 
   const slots = useMemo(() => [0, 1, 2].map((i) => windowStart + i * HALF_HOUR), [windowStart]);
 
@@ -112,8 +128,9 @@ export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWa
     <div className="screen guide">
       <header className="guide-top">
         <Brand />
-        <Tabs active="guide" focused={inTabs} onGuide={() => setInTabs(false)} onSearch={onSearch} />
-        <div className="hint">OK on a logo for On Demand · OK on a show to watch · Up from the top for Search</div>
+        {hasSwitch ? <ListSwitch lists={lists} active={list.id} focused={listFocus} onPick={onList} /> : null}
+        <Tabs active="guide" focused={inTabs && listFocus === null} onGuide={leaveTop} onSearch={onSearch} />
+        <div className="hint">{list.onDemand ? 'OK on a logo for On Demand · ' : ''}OK on a show to watch · Up from the top for {hasSwitch ? 'lists and Search' : 'Search'}</div>
       </header>
 
       <section className="guide-info">
@@ -133,9 +150,9 @@ export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWa
           ) : channel ? (
             <>
               <h2>{channel.name}</h2>
-              <p>{focus.time === null ? 'Press OK for On Demand from this channel' : 'No listing for this time'}</p>
+              <p>{focus.time === null ? list.onDemand ? 'Press OK for On Demand from this channel' : 'Press OK to watch' : 'No listing for this time'}</p>
             </>
-          ) : <h2>{data ? 'No channels in your M3U' : 'Loading guide…'}</h2>}
+          ) : <h2>{data ? `No channels from ${list.name}. Check its address in docker-compose.yml.` : 'Loading guide…'}</h2>}
         </div>
       </section>
 
@@ -156,9 +173,9 @@ export function Guide({ tuned, onTune, focus, onFocusChange, onOpenChannel, onWa
             <div className="grid-row" key={ch.key}>
               <button
                 className={`ch-logo${logoFocused ? ' focused' : ''}`}
-                onClick={() => onOpenChannel(ch.key)}
+                onClick={() => openLogo(ch.key, ch.name)}
                 onMouseEnter={() => onFocusChange({ row: r, time: null })}
-                aria-label={`On Demand for ${ch.name}`}
+                aria-label={list.onDemand ? `On Demand for ${ch.name}` : `Watch ${ch.name}`}
               >
                 <span className="ch-num">{ch.number}</span>
                 {ch.logo ? <img src={ch.logo} alt="" /> : <span className="ch-call">{ch.name}</span>}

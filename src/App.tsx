@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api';
+import { api, type ChannelList } from './api';
 import { Details, type DetailsState } from './Details';
-import { Guide } from './Guide';
+import { Guide, type GuideFocus } from './Guide';
 import { NATIVE_PLAYER_CLOSED, native } from './native';
 import { OnDemandScreen, type OnDemandState } from './OnDemand';
 import { Player } from './Player';
@@ -16,15 +16,38 @@ type Screen =
   | { name: 'details'; id: string; state: DetailsState }
   | { name: 'watch'; src: string; kind: 'ts' | 'hls'; title: string };
 
+function readTuned(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem('tunedByList') ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
 export function App() {
   const [stack, setStack] = useState<Screen[]>([{ name: 'guide' }]);
-  // Guide focus survives trips to other screens.
-  const [guideFocus, setGuideFocus] = useState<{ row: number; time: number | null }>({ row: 0, time: null });
+  const [lists, setLists] = useState<ChannelList[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.lists().then(setLists, (e) => setError(String(e.message))); }, []);
+
+  const [listId, setListId] = useState<string | null>(() => localStorage.getItem('list'));
+  const list = lists?.find((l) => l.id === listId) ?? lists?.[0];
+  const openList = useCallback((id: string) => { localStorage.setItem('list', id); setListId(id); }, []);
+
+  // Guide focus survives trips to other screens. Each list has its own.
+  const [guideFocus, setGuideFocus] = useState<Record<string, GuideFocus>>({});
   const [searchState] = useState<SearchState>({});
 
   // The one live channel in the corner of every screen. Playing just one keeps the source from doing extra work.
-  const [tuned, setTuned] = useState<string | null>(() => localStorage.getItem('tuned'));
-  const tune = useCallback((key: string) => { localStorage.setItem('tuned', key); setTuned(key); }, []);
+  // Each list remembers its own. Tuning a channel in the other list, from a title's showings, also switches to that list.
+  const [tunedByList, setTunedByList] = useState(readTuned);
+  const tuned = (list && tunedByList[list.id]) ?? null;
+  const tune = useCallback((key: string) => {
+    const id = key.slice(0, key.indexOf(':'));
+    setTunedByList((all) => ({ ...all, [id]: key }));
+    openList(id);
+  }, [openList]);
+  useEffect(() => localStorage.setItem('tunedByList', JSON.stringify(tunedByList)), [tunedByList]);
 
   const push = useCallback((s: Screen) => setStack((all) => [...all, s]), []);
   const back = useCallback(() => setStack((all) => (all.length > 1 ? all.slice(0, -1) : all)), []);
@@ -34,10 +57,12 @@ export function App() {
   const watchTitle = useCallback((src: string, title: string) => push({ name: 'watch', src, kind: 'hls', title }), [push]);
   const openSearch = useCallback(() => push({ name: 'search', state: searchState }), [push, searchState]);
 
+  if (!list) return <div className="screen">{error ? <p className="error">Couldn't load the guide: {error}</p> : <p className="empty-note">Loading guide…</p>}</div>;
+
   const screen = stack[stack.length - 1];
   switch (screen.name) {
     case 'guide':
-      return <Guide tuned={tuned} onTune={tune} focus={guideFocus} onFocusChange={setGuideFocus} onOpenChannel={openChannel} onWatch={watchLive} onOpenItem={openItem} onSearch={openSearch} />;
+      return <Guide key={list.id} lists={lists!} list={list} onList={openList} tuned={tuned} onTune={tune} focus={guideFocus[list.id] ?? { row: 0, time: null }} onFocusChange={(f) => setGuideFocus((all) => ({ ...all, [list.id]: f }))} onOpenChannel={openChannel} onWatch={watchLive} onOpenItem={openItem} onSearch={openSearch} />;
     case 'search':
       return <Search state={screen.state} onBack={back} onOpenItem={openItem} />;
     case 'ondemand':

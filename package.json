@@ -10,7 +10,7 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "demo": "concurrently -k -n upstream,server,client \"tsx demo/fake-upstream.ts\" \"wait-on tcp:8899 && M3U_URL=http://localhost:8899/output/m3u XMLTV_URL=http://localhost:8899/output/epg JELLYFIN_URL=http://localhost:8899/jf JELLYFIN_API_KEY=demo tsx watch server/index.ts\" \"vite\""
+    "demo": "concurrently -k -n upstream,server,client \"tsx demo/fake-upstream.ts\" \"wait-on tcp:8899 && M3U_URL=http://localhost:8899/output/m3u XMLTV_URL=http://localhost:8899/output/epg ANTENNARR_URL=http://localhost:8898 JELLYFIN_URL=http://localhost:8899/jf JELLYFIN_API_KEY=demo tsx watch server/index.ts\" \"vite\""
   },
   "dependencies": {
     "express": "^5.3.0",

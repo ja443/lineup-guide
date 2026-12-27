@@ -1,5 +1,5 @@
 /**
- * A stand-in for Dispatcharr (M3U + XMLTV) and Jellyfin, with made-up channels and titles,
+ * A stand-in for Dispatcharr (M3U + XMLTV), an Antennarr tuner and Jellyfin, with made-up channels and titles,
  * so the app can be tried without a real server: `npm run demo`.
  */
 import express from 'express';
@@ -20,8 +20,16 @@ const channels = [
   { id: 'fld', num: 11, name: 'Field Sports', shows: [['College Hoops Tonight', 4, 'Series']] },
 ] as const;
 
+const antennarrChannels = [
+  { id: 'a1', num: 4, name: 'Metro 4 News', shows: [['Morning Metro', 2, 'Series'], ["Harbor's Edge", 1, 'Series'], ['Ferryman', 4, 'Movie']] },
+  { id: 'a2', num: 5, name: 'Lakeside 5', shows: [['Ridge Runners', 2, 'Series'], ['Quiz Hour', 2, 'Series']] },
+  { id: 'a3', num: 7, name: '24 Hours', shows: [['World Now', 2, 'Series']] },
+  { id: 'a4', num: 11, name: 'City Sports', shows: [['Game Night', 6, 'Series'], ['Late Scores', 1, 'Series']] },
+] as const;
+type DemoChannel = (typeof channels | typeof antennarrChannels)[number];
+
 const fmt = (t: number) => new Date(t).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;');
 
 const app = express();
 
@@ -32,7 +40,7 @@ app.get('/output/m3u', (_req, res) => {
   ])].join('\n'));
 });
 
-app.get('/output/epg', (_req, res) => {
+const guideXml = (channels: readonly DemoChannel[]) => {
   const start = Math.floor(Date.now() / HALF) * HALF - 2 * HALF;
   const parts = ['<?xml version="1.0" encoding="UTF-8"?><tv>'];
   for (const c of channels) parts.push(`<channel id="${c.id}"><display-name>${esc(c.name)}</display-name></channel>`);
@@ -47,11 +55,12 @@ app.get('/output/epg', (_req, res) => {
     }
   }
   parts.push('</tv>');
-  res.type('application/xml').send(parts.join(''));
-});
+  return parts.join('');
+};
+app.get('/output/epg', (_req, res) => void res.type('application/xml').send(guideXml(channels)));
 
 // A real-time test pattern per channel, if ffmpeg is installed (Dispatcharr sends MPEG-TS like this).
-app.get('/stream/:id', (req, res) => {
+function testPattern(req: express.Request, res: express.Response) {
   const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re',
     '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-tune', 'zerolatency', '-g', '60', '-c:a', 'aac', '-f', 'mpegts', 'pipe:1']);
@@ -59,7 +68,20 @@ app.get('/stream/:id', (req, res) => {
   res.type('video/mp2t');
   ff.stdout.pipe(res);
   req.on('close', () => ff.kill('SIGKILL'));
+}
+app.get('/stream/:id', testPattern);
+
+// --- Antennarr stand-in: the same formats at a tuner's own port, with the unreachable stream links of its default setup. ---
+const tuner = express();
+tuner.get('/playlist.m3u', (_req, res) => {
+  res.type('audio/x-mpegurl').send(['#EXTM3U', ...antennarrChannels.flatMap((c) => [
+    `#EXTINF:-1 tvg-id="${c.id}" tvg-chno="${c.num}",${/^\d/.test(c.name) ? `${c.num}. ` : ''}${c.name}`,
+    `http://127.0.0.1:1/stream/${c.id}`,
+  ])].join('\n'));
 });
+tuner.get('/guide.xml', (_req, res) => void res.type('application/xml').send(guideXml(antennarrChannels)));
+tuner.get('/stream/:id', testPattern);
+tuner.listen(PORT - 1);
 
 // --- Jellyfin stand-in ---
 type JfItem = { Id: string; Name: string; Type: string; ProductionYear: number; OfficialRating: string; Studios: Array<{ Name: string }>; Tags: string[]; DateCreated: string; ChildCount?: number; RunTimeTicks?: number; ImageTags: { Primary: string } };

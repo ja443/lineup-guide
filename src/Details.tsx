@@ -176,7 +176,7 @@ export function Details({ id, tuned, state, onBack, onOpenItem, onPlay, onWatchL
                 {item.showings.map((s, i) => (
                   <button key={`${s.key}-${s.start}`} ref={(el) => { rows.current[i] = el; }} className={rowClass(i)} onClick={() => list[i]()}>
                     <span className="showing-time">{s.start <= Date.now() ? `On now until ${clock(s.stop)}` : airingLabel(s.start)}</span>
-                    {[s.number, s.name].filter(Boolean).join(' ')}{s.subTitle ? ` · ${s.subTitle}` : ''}
+                    {[s.number, s.name].filter(Boolean).join(' ')}{s.list ? ` · ${s.list}` : ''}{s.subTitle ? ` · ${s.subTitle}` : ''}
                   </button>
                 ))}
               </div>
