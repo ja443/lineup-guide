@@ -144,6 +144,33 @@ app.get('/api/live/:key', (req, res) => {
   live.watch(ch.key, ch.url, res, req.query.fresh === '1');
 });
 
+/**
+ * The same live streams as HLS, for players that need it (the Roku app). `client` is any id the player keeps:
+ * it is on one channel at a time, and can say that it has stopped.
+ */
+app.get('/api/hls/:key/index.m3u8', async (req, res) => {
+  const ch = store.find(req.params.key)?.channel;
+  if (!ch) return res.status(404).json({ error: 'Unknown channel' });
+  const client = String(req.query.client ?? req.ip);
+  try {
+    const playlist = await live.playlist(ch.key, ch.url, client, (seq) => `${seq}.ts?client=${encodeURIComponent(client)}`);
+    res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' }).send(playlist);
+  } catch (e) {
+    res.status(502).json({ error: String((e as Error).message) });
+  }
+});
+
+app.get('/api/hls/:key/:seq.ts', (req, res) => {
+  const data = live.segment(req.params.key, Number(req.params.seq), String(req.query.client ?? req.ip));
+  if (!data) return res.status(404).end();
+  res.set({ 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store' }).send(data);
+});
+
+app.post('/api/hls/stop', (req, res) => {
+  live.release(String(req.query.client ?? req.ip));
+  res.status(204).end();
+});
+
 async function pipeUpstream(url: string, headers: Record<string, string>, req: express.Request, res: express.Response) {
   const ac = new AbortController();
   req.on('close', () => ac.abort());

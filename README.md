@@ -55,6 +55,10 @@ If a list stays empty, `http://<host>:8787/api/status` shows how many channels e
 There is a sideloadable app in [`firetv/`](firetv/README.md) that shows this guide on a Fire TV and
 plays video natively.
 
+## Roku
+
+There is a sideloadable app in [`roku/`](roku/README.md), written for Roku because it has no web view.
+
 ## Try it without a server
 
 ```sh
@@ -96,6 +100,9 @@ The server keeps one connection per channel and shares it between viewers. It ho
 full screen starts with video already buffered. A channel stays open for 10 seconds after everyone leaves it,
 or until another one is opened, so changing channel works with a one-stream limit. If the source isn't ready,
 the server keeps trying for 45 seconds.
+
+Roku can't play an endless stream, so `/api/hls/<channel>/index.m3u8` offers the same shared connection as HLS. The
+server cuts it into short segments in memory, without re-encoding.
 
 **If a channel buffers**, open `http://<server>:8788/api/live` while it plays, or read `docker logs lineup-guide`
 after leaving it. A `speed` under 1 means the video arrives slower than it plays, so the slowdown is in ErsatzTV or

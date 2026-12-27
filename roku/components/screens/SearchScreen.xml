@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="SearchScreen" extends="Group">
+    <interface>
+        <!-- What the screen is about, set before it is shown. -->
+        <field id="args" type="assocarray" />
+        <!-- Something for MainScene to do: { do: "openItem", id: ... } -->
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <!-- Where the live channel plays on this screen: { x, y, w, h }, or invalid for nowhere. -->
+        <field id="preview" type="assocarray" />
+        <function name="start" />
+        <function name="handleKey" />
+        <function name="tick" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/time.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/api.brs" />
+    <script type="text/brightscript" uri="SearchScreen.brs" />
+</component>
