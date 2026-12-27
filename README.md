@@ -6,6 +6,7 @@ Jellyfin library that belong to that channel.
 
 - Live channels and listings come from an **M3U** playlist and **XMLTV** guide (built for
   [Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) fed by ErsatzTV, but any M3U + XMLTV works).
+- [Antennarr](https://github.com/fxPPC/Antennarr) can be a second channel list, with a switch between the two in the guide.
 - Library, posters and playback come from **Jellyfin**. Plex support is planned.
 - Runs as one small Docker container next to your media server; open it in any browser.
   Arrow keys / a remote's D-pad drive everything.
@@ -27,12 +28,27 @@ Edit the environment in `docker-compose.yml` first:
 | --- | --- |
 | `M3U_URL` | Dispatcharr's M3U output URL |
 | `XMLTV_URL` | Dispatcharr's EPG output URL |
+| `DISPATCHARR_ON_DEMAND` | `"true"` (default) or `"false"`: whether Dispatcharr channels have On Demand pages |
+| `ANTENNARR_URL` | optional; an Antennarr tuner's address, e.g. `http://192.168.1.10:39193` |
+| `ANTENNARR_ON_DEMAND` | `"true"` (default) or `"false"`: the same for Antennarr channels |
 | `JELLYFIN_URL` | e.g. `http://jellyfin:8096` |
 | `JELLYFIN_API_KEY` | Jellyfin Dashboard → API Keys |
 | `JELLYFIN_USER_ID` | optional; defaults to the first admin |
 | `REFRESH_MINUTES` | how often to reload guide and library (default 30) |
 
 Then open `http://<host>:8787`.
+
+### Two channel lists
+
+Set `ANTENNARR_URL` and the guide gets a Dispatcharr / Antennarr switch. Each list remembers its own last channel.
+Copy the address from **Connect to Jellyfin** in Antennarr; pasting the whole `/playlist.m3u` or `/guide.xml` link works too.
+The container has to be able to reach it: Antennarr's Compose setup only listens on `127.0.0.1` until you set
+`ANTENNARR_BIND` to the server's LAN address. Listings need **Maintain XMLTV guides** on in Antennarr; without it the
+channels still show and play. One Antennarr tuner is supported.
+
+With On Demand off for a list, selecting a channel's logo plays the channel. Search still covers the whole library.
+
+If a list stays empty, `http://<host>:8787/api/status` shows how many channels each one has and the last error.
 
 ## Fire TV
 
@@ -43,7 +59,7 @@ plays video natively.
 
 ```sh
 npm install
-npm run demo   # fake Dispatcharr + Jellyfin with made-up channels, app on http://localhost:5173
+npm run demo   # fake Dispatcharr, Antennarr + Jellyfin with made-up channels, app on http://localhost:5173
 ```
 
 ## How a channel's On Demand page is filled
@@ -66,7 +82,7 @@ Titles airing soon come first and get an "On tonight 9:00p" ribbon.
 
 | Screen | Keys |
 | --- | --- |
-| Guide | Arrows move · Left past the first show selects the logo · Up from the first channel goes to the tabs · Enter on a logo opens On Demand · Enter on a show on now watches it, on a later one opens its details |
+| Guide | Arrows move · Left past the first show selects the logo · Up from the first channel goes to the tabs, and Left from there to the channel lists · Enter on a logo opens On Demand (or plays the channel, if On Demand is off for the list) · Enter on a show on now watches it, on a later one opens its details |
 | Search | Arrows move between the letters and the posters · or just type · Enter opens details |
 | On Demand | Arrows move · Left from the first poster goes to the menu · Enter opens details · Esc/Backspace goes back |
 | Details | Up/Down picks a section · Enter on Watch Now plays · Right goes into the episodes or showings |

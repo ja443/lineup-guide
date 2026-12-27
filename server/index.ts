@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configFromEnv, Store } from './store.js';
+import type { ChannelList } from './lists.js';
 import { LiveHub } from './live.js';
 import { matchChannel } from './matcher.js';
 import { searchLibrary } from './search.js';
@@ -17,28 +18,36 @@ const NEW_DAYS = 14;
 
 app.get('/api/status', (_req, res) => {
   res.json({
-    channels: store.channels.length,
-    programmes: store.epg.programmes.length,
+    lists: store.lists.map((l) => ({ ...summary(l), channels: l.channels.length, programmes: l.programmeCount })),
     libraryItems: store.library.length,
     jellyfin: Boolean(store.jellyfin),
     ...store.lastRefresh,
   });
 });
 
-/** Channels with programmes overlapping [start, start + hours). */
+const summary = ({ config: { id, name, onDemand } }: ChannelList) => ({ id, name, onDemand });
+
+/** The channel lists the guide can switch between. */
+app.get('/api/lists', (_req, res) => {
+  res.json(store.lists.map(summary));
+});
+
+/** Channels in one list with programmes overlapping [start, start + hours). */
 app.get('/api/guide', (req, res) => {
+  const list = store.list(typeof req.query.list === 'string' ? req.query.list : undefined);
+  if (!list) return res.status(404).json({ error: 'Unknown channel list' });
   const start = Number(req.query.start) || Date.now();
   const hours = Math.min(Number(req.query.hours) || 3, 24);
   const end = start + hours * 3_600_000;
   res.json({
     start,
     end,
-    channels: store.channels.map((ch) => ({
+    channels: list.channels.map((ch) => ({
       key: ch.key,
       number: ch.number,
       name: ch.name,
       logo: ch.logo,
-      programmes: store.programmesFor(ch)
+      programmes: list.programmesFor(ch)
         .filter((p) => p.stop > start && p.start < end)
         .map(({ channel: _c, ...p }) => ({ ...p, itemId: store.itemFor(p)?.id ?? null })),
     })),
@@ -46,10 +55,12 @@ app.get('/api/guide', (req, res) => {
 });
 
 app.get('/api/channels/:key/ondemand', (req, res) => {
-  const ch = store.channel(req.params.key);
-  if (!ch) return res.status(404).json({ error: 'Unknown channel' });
+  const found = store.find(req.params.key);
+  if (!found) return res.status(404).json({ error: 'Unknown channel' });
+  const { list, channel: ch } = found;
+  if (!list.config.onDemand) return res.status(404).json({ error: `On Demand is off for ${list.config.name}` });
   const now = Date.now();
-  const matches = matchChannel(ch, store.programmesFor(ch), store.library, now);
+  const matches = matchChannel(ch, list.programmesFor(ch), store.library, now);
   res.json({
     channel: { key: ch.key, number: ch.number, name: ch.name, logo: ch.logo },
     jellyfin: Boolean(store.jellyfin),
@@ -122,12 +133,12 @@ app.get(/^\/api\/jf\/((?:Items|Videos)\/.+)$/, async (req, res) => {
 
 /** Open live streams and how well they keep up, to tell a slow source from a slow player. */
 app.get('/api/live', (_req, res) => {
-  res.json(live.status().map((s) => ({ ...s, channel: store.channel(s.channel)?.name ?? s.channel })));
+  res.json(live.status().map((s) => ({ ...s, channel: store.find(s.channel)?.channel.name ?? s.channel })));
 });
 
 /** Live stream for a channel, proxied so the browser avoids CORS and mixed-content problems. ?fresh=1 joins at the live edge. */
 app.get('/api/live/:key', (req, res) => {
-  const ch = store.channel(req.params.key);
+  const ch = store.find(req.params.key)?.channel;
   if (!ch) return res.status(404).end();
   req.socket.setNoDelay(true);
   live.watch(ch.key, ch.url, res, req.query.fresh === '1');

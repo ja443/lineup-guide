@@ -4,6 +4,7 @@ export interface Programme {
   /** The library title it shows, if there is one. */
   itemId: string | null;
 }
+export interface ChannelList { id: string; name: string; onDemand: boolean }
 export interface GuideChannel { key: string; number: string | null; name: string; logo: string | null; programmes: Programme[] }
 export interface Guide { start: number; end: number; channels: GuideChannel[] }
 export interface OnDemandItem {
@@ -12,7 +13,7 @@ export interface OnDemandItem {
   reasons: Array<'tag' | 'collection' | 'studio' | 'epg'>; nextAiring: number | null; isNew: boolean;
 }
 export interface OnDemand { channel: Omit<GuideChannel, 'programmes'>; jellyfin: boolean; items: OnDemandItem[] }
-export interface Showing { key: string; number: string | null; name: string; start: number; stop: number; subTitle: string | null }
+export interface Showing { key: string; number: string | null; name: string; /** Set when there is more than one list. */ list: string | null; start: number; stop: number; subTitle: string | null }
 export interface Details {
   id: string; kind: 'Movie' | 'Series' | 'Episode'; name: string;
   seriesId: string | null; seriesName: string | null; season: number | null; episode: number | null; posterId: string | null;
@@ -32,7 +33,8 @@ async function get<T>(url: string): Promise<T> {
 }
 
 export const api = {
-  guide: (start: number, hours: number) => get<Guide>(`/api/guide?start=${start}&hours=${hours}`),
+  lists: () => get<ChannelList[]>('/api/lists'),
+  guide: (list: string, start: number, hours: number) => get<Guide>(`/api/guide?${new URLSearchParams({ list, start: String(start), hours: String(hours) })}`),
   onDemand: (key: string) => get<OnDemand>(`/api/channels/${encodeURIComponent(key)}/ondemand`),
   details: (id: string) => get<Details>(`/api/items/${encodeURIComponent(id)}`),
   search: (q: string, kind: string, offset: number) => get<SearchResult>(`/api/search?${new URLSearchParams({ q, kind, offset: String(offset) })}`),

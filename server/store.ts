@@ -1,26 +1,50 @@
-import { parseM3u, type M3uChannel } from './m3u.js';
-import { parseXmltv, type Epg, type Programme } from './xmltv.js';
+import type { M3uChannel } from './m3u.js';
+import type { Programme } from './xmltv.js';
+import { ChannelList, type ListConfig } from './lists.js';
 import { JellyfinClient, type LibraryItem } from './jellyfin.js';
 import { channelTags, namesChannel, normTitle } from './matcher.js';
 
 export interface Config {
-  m3uUrl: string;
-  xmltvUrl: string;
+  /** In the order the guide offers them; the first is the default. */
+  lists: ListConfig[];
   jellyfinUrl: string | null;
   jellyfinApiKey: string | null;
   jellyfinUserId: string | null;
   refreshMinutes: number;
 }
 
-export function configFromEnv(env = process.env): Config {
+export function configFromEnv(env: Record<string, string | undefined> = process.env): Config {
   const need = (k: string) => {
     const v = env[k];
     if (!v) throw new Error(`Missing required setting ${k} (see README)`);
     return v;
   };
+  const onUnlessOff = (k: string) => {
+    const v = (env[k] ?? '').trim().toLowerCase();
+    if (['', 'true', 'yes', 'on', '1'].includes(v)) return true;
+    if (['false', 'no', 'off', '0'].includes(v)) return false;
+    throw new Error(`${k} must be "true" or "false", not "${env[k]}"`);
+  };
+
+  const lists: ListConfig[] = [];
+  // Dispatcharr can be left out only when Antennarr is there instead.
+  if (env.M3U_URL || env.XMLTV_URL || !env.ANTENNARR_URL) {
+    lists.push({
+      id: 'dispatcharr', name: 'Dispatcharr', m3uUrl: need('M3U_URL'), xmltvUrl: need('XMLTV_URL'),
+      onDemand: onUnlessOff('DISPATCHARR_ON_DEMAND'),
+    });
+  }
+  if (env.ANTENNARR_URL) {
+    // The tuner's address, or either of the links that Antennarr shows for it.
+    const tuner = env.ANTENNARR_URL.trim().replace(/\/(playlist\.m3u|guide\.xml)?(\?.*)?$/, '');
+    if (!/^https?:\/\//.test(tuner)) throw new Error('ANTENNARR_URL must start with http:// or https://');
+    lists.push({
+      id: 'antennarr', name: 'Antennarr', m3uUrl: `${tuner}/playlist.m3u`, xmltvUrl: `${tuner}/guide.xml`,
+      onDemand: onUnlessOff('ANTENNARR_ON_DEMAND'),
+    });
+  }
   return {
-    m3uUrl: need('M3U_URL'),
-    xmltvUrl: need('XMLTV_URL'),
+    lists,
     jellyfinUrl: env.JELLYFIN_URL || null,
     jellyfinApiKey: env.JELLYFIN_API_KEY || null,
     jellyfinUserId: env.JELLYFIN_USER_ID || null,
@@ -29,36 +53,34 @@ export function configFromEnv(env = process.env): Config {
 }
 
 export class Store {
-  channels: M3uChannel[] = [];
-  epg: Epg = { channels: [], programmes: [] };
+  readonly lists: ChannelList[];
   library: LibraryItem[] = [];
   jellyfin: JellyfinClient | null;
   lastRefresh: { guide: number | null; library: number | null; error: string | null } = { guide: null, library: null, error: null };
-  private byChannel = new Map<string, Programme[]>();
   private byTitle = new Map<string, LibraryItem[]>();
 
   constructor(readonly config: Config) {
+    this.lists = config.lists.map((l) => new ChannelList(l));
     this.jellyfin = config.jellyfinUrl && config.jellyfinApiKey
       ? new JellyfinClient(config.jellyfinUrl, config.jellyfinApiKey, config.jellyfinUserId ?? undefined)
       : null;
   }
 
-  async refreshGuide(): Promise<void> {
-    const [m3u, xml] = await Promise.all([fetchText(this.config.m3uUrl), fetchText(this.config.xmltvUrl)]);
-    this.channels = parseM3u(m3u);
-    this.epg = parseXmltv(xml);
-    this.indexProgrammes();
-    this.lastRefresh.guide = Date.now();
+  async refreshGuide(): Promise<string[]> {
+    const problems = (await Promise.all(this.lists.map((l) => l.refresh()))).flat();
+    if (!problems.length) this.lastRefresh.guide = Date.now();
+    return problems;
   }
 
   async refreshLibrary(): Promise<void> {
     if (!this.jellyfin) return;
     const library = await this.jellyfin.libraryItems();
     const byId = new Map(library.map((i) => [i.id, i]));
+    const channels = this.lists.filter((l) => l.config.onDemand).flatMap((l) => l.channels);
     const collections = await this.jellyfin.channelCollections(({ name, tags }) =>
-      [name.replace(/\s+collection$/i, ''), ...channelTags(tags)].filter((n) => this.channels.some((ch) => namesChannel(n, ch))));
-    for (const { channels, itemIds } of collections) {
-      for (const id of itemIds) byId.get(id)?.collections.push(...channels);
+      [name.replace(/\s+collection$/i, ''), ...channelTags(tags)].filter((n) => channels.some((ch) => namesChannel(n, ch))));
+    for (const { channels: names, itemIds } of collections) {
+      for (const id of itemIds) byId.get(id)?.collections.push(...names);
     }
     this.library = library;
     this.byTitle.clear();
@@ -83,46 +105,36 @@ export class Store {
     const item = this.library.find((i) => i.id === itemId);
     if (!item) return [];
     const title = normTitle(item.name);
-    return this.channels
-      .flatMap((ch) => this.programmesFor(ch)
+    return this.lists
+      .flatMap((list) => list.channels.flatMap((ch) => list.programmesFor(ch)
         .filter((p) => p.stop > now && normTitle(p.title) === title && this.itemFor(p)?.id === itemId)
-        .map((p) => ({ key: ch.key, number: ch.number, name: ch.name, start: p.start, stop: p.stop, subTitle: p.subTitle })))
+        .map((p) => ({
+          key: ch.key, number: ch.number, name: ch.name, list: this.lists.length > 1 ? list.config.name : null,
+          start: p.start, stop: p.stop, subTitle: p.subTitle,
+        }))))
       .sort((a, b) => a.start - b.start)
       .slice(0, 12);
   }
 
   async refreshAll(): Promise<void> {
     // The guide first: collections are matched against its channel names.
-    const results = [...await Promise.allSettled([this.refreshGuide()]), ...await Promise.allSettled([this.refreshLibrary()])];
-    const errs = results.flatMap((r) => (r.status === 'rejected' ? [String(r.reason?.message ?? r.reason)] : []));
+    const errs = await this.refreshGuide();
+    await this.refreshLibrary().catch((e) => { errs.push(String(e?.message ?? e)); });
     this.lastRefresh.error = errs.length ? errs.join('; ') : null;
     if (errs.length) console.error('[refresh]', this.lastRefresh.error);
   }
 
-  /** Programmes for an M3U channel: by tvg-id, else by EPG display-name. */
-  programmesFor(ch: M3uChannel): Programme[] {
-    if (ch.tvgId && this.byChannel.has(ch.tvgId)) return this.byChannel.get(ch.tvgId)!;
-    const wanted = normTitle(ch.name);
-    const epgCh = this.epg.channels.find((c) => c.names.some((n) => normTitle(n) === wanted));
-    return (epgCh && this.byChannel.get(epgCh.id)) || [];
+  /** The list with this id, or the first one when none is asked for. */
+  list(id?: string): ChannelList | undefined {
+    return id ? this.lists.find((l) => l.config.id === id) : this.lists[0];
   }
 
-  channel(key: string): M3uChannel | undefined {
-    return this.channels.find((c) => c.key === key);
-  }
-
-  private indexProgrammes() {
-    this.byChannel.clear();
-    for (const p of this.epg.programmes) {
-      let list = this.byChannel.get(p.channel);
-      if (!list) this.byChannel.set(p.channel, (list = []));
-      list.push(p);
+  /** A channel by its key, with the list it is in. */
+  find(key: string): { list: ChannelList; channel: M3uChannel } | undefined {
+    for (const list of this.lists) {
+      const channel = list.channels.find((c) => c.key === key);
+      if (channel) return { list, channel };
     }
+    return undefined;
   }
-}
-
-async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`GET ${url} → HTTP ${res.status}`);
-  return res.text();
 }
