@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="Player" extends="Group">
+    <interface>
+        <!-- True while it covers the whole screen. -->
+        <field id="fullScreen" type="boolean" value="false" />
+        <field id="closed" type="boolean" alwaysNotify="true" />
+        <function name="showPreview" />
+        <function name="hide" />
+        <function name="watchLive" />
+        <function name="watchTitle" />
+        <function name="handleKey" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/time.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/api.brs" />
+    <script type="text/brightscript" uri="Player.brs" />
+</component>
