@@ -18,8 +18,8 @@ android {
         applicationId = "guide.lineup.firetv"
         minSdk = 25 // Fire OS 6
         targetSdk = 34 // Fire OS 14
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {

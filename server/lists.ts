@@ -41,6 +41,11 @@ export class ChannelList {
     return (epgCh && this.byChannel.get(epgCh.id)) || [];
   }
 
+  /** What a channel is showing at a moment, if its guide says. */
+  programmeAt(ch: M3uChannel, time: number): Programme | null {
+    return this.programmesFor(ch).find((p) => p.start <= time && p.stop > time) ?? null;
+  }
+
   private adapt(channels: M3uChannel[]): M3uChannel[] {
     const { id, m3uUrl } = this.config;
     return channels.map((ch) => ({

@@ -24,6 +24,7 @@ starts with "Fire OS" on a device that works.
 | D-pad, OK, Back | Same as arrows, Enter and Esc in the browser. Back on the guide leaves the app |
 | Rewind / Fast forward | Page up / down in the guide |
 | Play/Pause | Watch the selected show; pause while watching |
+| OK, on a live channel | Open the info banner: Info, CC, Last 4, Favorites, Audio |
 | Menu (☰) | Change the server address |
 
 ## Build
@@ -43,5 +44,8 @@ copy the APK to `public/firetv.apk` so the server hands out the new one.
 ## How the page and the app talk
 
 The app adds `window.LineupNative.play(url, kind, title)` to the page (`src/native.ts`), and fires
-`lineup-player-closed` on `window` when its player closes. Back is sent to the page as Escape; if
-the page doesn't call `preventDefault()`, the app closes.
+`lineup-player-closed` on `window` when its player closes. Its `detail` has the `channel` that was picked in the
+info banner, if any, and the `item` to open when More Info was chosen. The banner itself (`InfoBanner.kt`) is
+native, asks the server's `/api/now` what is on, and keeps the last channels and the favorites on the device.
+
+Back is sent to the page as Escape; if the page doesn't call `preventDefault()`, the app closes.

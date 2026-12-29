@@ -2,8 +2,11 @@
 interface NativeBridge { play(url: string, kind: 'ts' | 'hls', title: string): void }
 declare global { interface Window { LineupNative?: NativeBridge } }
 
-/** Fired on window by the Fire TV app when its player closes. */
+/** Fired on window by the Fire TV app when its player closes, as a CustomEvent<PlayerClosed>. */
 export const NATIVE_PLAYER_CLOSED = 'lineup-player-closed';
+
+/** The channel that was on last, if another was picked while watching, and a title to open the page of. */
+export interface PlayerClosed { channel?: string; item?: string }
 
 export const native = window.LineupNative;
 

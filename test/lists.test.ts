@@ -59,3 +59,13 @@ it('shows Antennarr channels when its guide is off, and Dispatcharr when Antenna
   expect(down.list()!.channels).toHaveLength(1);
   expect(down.list()!.programmeCount).toBe(1);
 });
+
+it('tells what is on now, and skips channels that are gone', async () => {
+  const store = await load();
+  const during = Date.UTC(2026, 11, 21, 19, 30);
+  expect(store.onNow(['antennarr:5', 'dispatcharr:gone', 'dispatcharr:5'], during)).toMatchObject([
+    { key: 'antennarr:5', number: '5', name: '24 Hours', now: { title: "Harbor's Edge", itemId: null } },
+    { key: 'dispatcharr:5', name: 'Retro', now: { title: 'Main Street' } },
+  ]);
+  expect(store.onNow(['dispatcharr:5'], Date.UTC(2026, 11, 21, 20))[0].now).toBeNull();
+});

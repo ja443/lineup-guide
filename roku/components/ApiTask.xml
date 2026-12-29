@@ -3,7 +3,7 @@
     <interface>
         <field id="url" type="string" />
         <field id="post" type="boolean" value="false" />
-        <!-- Which reply it is, to turn its times into seconds: guide, ondemand or details. -->
+        <!-- Which reply it is, to turn its times into seconds: guide, now, ondemand or details. -->
         <field id="shape" type="string" />
         <field id="tag" type="string" />
         <field id="timeout" type="integer" value="20" />

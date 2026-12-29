@@ -116,6 +116,25 @@ export class Store {
       .slice(0, 12);
   }
 
+  /** What is on right now on each of these channels, in the same order. Channels that no longer exist are left out. */
+  onNow(keys: string[], now = Date.now()) {
+    return keys.flatMap((key) => {
+      const found = this.find(key);
+      if (!found) return [];
+      const { list, channel: ch } = found;
+      const show = list.programmeAt(ch, now);
+      return [{
+        key, number: ch.number, name: ch.name, logo: ch.logo,
+        now: show && this.programmeJson(show),
+      }];
+    });
+  }
+
+  /** A programme the way the apps get it. */
+  programmeJson({ channel: _c, ...p }: Programme) {
+    return { ...p, itemId: this.itemFor(p)?.id ?? null };
+  }
+
   async refreshAll(): Promise<void> {
     // The guide first: collections are matched against its channel names.
     const errs = await this.refreshGuide();
