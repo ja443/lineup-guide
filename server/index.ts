@@ -49,9 +49,15 @@ app.get('/api/guide', (req, res) => {
       logo: ch.logo,
       programmes: list.programmesFor(ch)
         .filter((p) => p.stop > start && p.start < end)
-        .map(({ channel: _c, ...p }) => ({ ...p, itemId: store.itemFor(p)?.id ?? null })),
+        .map((p) => store.programmeJson(p)),
     })),
   });
+});
+
+/** What is on now, for the players' info banner: /api/now?key=<channel>&key=<channel>. */
+app.get('/api/now', (req, res) => {
+  const keys = [req.query.key ?? []].flat().filter((k) => typeof k === 'string');
+  res.json({ channels: store.onNow(keys.slice(0, 100)) });
 });
 
 app.get('/api/channels/:key/ondemand', (req, res) => {

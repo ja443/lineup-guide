@@ -4,6 +4,9 @@
         <!-- True while it covers the whole screen. -->
         <field id="fullScreen" type="boolean" value="false" />
         <field id="closed" type="boolean" alwaysNotify="true" />
+        <!-- The viewer switched to another channel, { key, title }, or asked for a title's page. -->
+        <field id="switched" type="assocarray" alwaysNotify="true" />
+        <field id="moreInfo" type="string" alwaysNotify="true" />
         <function name="showPreview" />
         <function name="hide" />
         <function name="watchLive" />

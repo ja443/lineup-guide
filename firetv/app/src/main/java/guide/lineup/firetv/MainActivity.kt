@@ -18,6 +18,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
+import org.json.JSONObject
 
 /** Shows the guide from the Lineup server, and hands full-screen video to [PlayerActivity]. */
 class MainActivity : Activity() {
@@ -82,7 +83,12 @@ class MainActivity : Activity() {
                     finish()
                 }
             }
-            REQUEST_PLAYER -> web.evaluateJavascript("window.dispatchEvent(new Event('lineup-player-closed'))", null)
+            REQUEST_PLAYER -> {
+                val detail = JSONObject()
+                    .put("channel", data?.getStringExtra(PlayerActivity.CHANNEL))
+                    .put("item", data?.getStringExtra(PlayerActivity.ITEM))
+                web.evaluateJavascript("window.dispatchEvent(new CustomEvent('lineup-player-closed', {detail: $detail}))", null)
+            }
         }
     }
 

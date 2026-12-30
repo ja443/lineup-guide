@@ -28,4 +28,10 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:textSize="20sp" />
+
+    <guide.lineup.firetv.InfoBanner
+        android:id="@+id/banner"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 </FrameLayout>

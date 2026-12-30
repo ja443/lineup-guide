@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="InfoBanner" extends="Group">
+    <interface>
+        <!-- The languages the player found: { captions: [{ id, name }], audio: [{ id, name }], captionsOn, caption, audioId }. -->
+        <field id="tracks" type="assocarray" />
+        <!-- What was chosen: { do: "tune", key, title }, { do: "moreInfo", id }, { do: "captions", id } or { do: "audio", id }. -->
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <!-- True while the menu is on screen and takes the keys. -->
+        <field id="isOpen" type="boolean" value="false" />
+        <function name="setChannel" />
+        <function name="showBar" />
+        <function name="openMenu" />
+        <function name="closeBanner" />
+        <function name="handleKey" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/time.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/api.brs" />
+    <script type="text/brightscript" uri="InfoBanner.brs" />
+</component>

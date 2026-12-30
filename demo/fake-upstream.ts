@@ -47,10 +47,10 @@ const guideXml = (channels: readonly DemoChannel[]) => {
   for (const c of channels) {
     let t = start, i = 0;
     while (t < start + 12 * 3_600_000) {
-      const [title, slots] = c.shows[i++ % c.shows.length];
+      const [title, slots, kind] = c.shows[i++ % c.shows.length];
       const stop = t + slots * HALF;
       parts.push(`<programme start="${fmt(t)}" stop="${fmt(stop)}" channel="${c.id}"><title>${esc(title)}</title>` +
-        `<desc>${esc(`${title} on ${c.name}.`)}</desc><episode-num system="xmltv_ns">0.${i}.</episode-num><rating><value>TV-PG</value></rating></programme>`);
+        `<desc>${esc(`${title} on ${c.name}. A storm rolls in, old friends turn up, and everyone has to decide what they are really here for.`)}</desc><category>${kind}</category><category>Drama</category><episode-num system="xmltv_ns">0.${i}.</episode-num><rating><value>TV-PG</value></rating></programme>`);
       t = stop;
     }
   }

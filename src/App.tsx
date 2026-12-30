@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type ChannelList } from './api';
 import { Details, type DetailsState } from './Details';
 import { Guide, type GuideFocus } from './Guide';
-import { NATIVE_PLAYER_CLOSED, native } from './native';
+import { NATIVE_PLAYER_CLOSED, native, type PlayerClosed } from './native';
 import { OnDemandScreen, type OnDemandState } from './OnDemand';
 import { Player } from './Player';
 import { Search, type SearchState } from './Search';
@@ -55,6 +55,11 @@ export function App() {
   const openChannel = useCallback((key: string) => push({ name: 'ondemand', key, state: {} }), [push]);
   const watchLive = useCallback((key: string, title: string) => { tune(key); push({ name: 'watch', src: api.liveUrl(key), kind: 'ts', title }); }, [push, tune]);
   const watchTitle = useCallback((src: string, title: string) => push({ name: 'watch', src, kind: 'hls', title }), [push]);
+  const nativeClosed = useCallback(({ channel, item }: PlayerClosed) => {
+    if (channel) tune(channel);
+    back();
+    if (item) openItem(item);
+  }, [tune, back, openItem]);
   const openSearch = useCallback(() => push({ name: 'search', state: searchState }), [push, searchState]);
 
   if (!list) return <div className="screen">{error ? <p className="error">Couldn't load the guide: {error}</p> : <p className="empty-note">Loading guide…</p>}</div>;
@@ -70,11 +75,11 @@ export function App() {
     case 'details':
       return <Details key={screen.id} id={screen.id} tuned={tuned} state={screen.state} onBack={back} onOpenItem={openItem} onPlay={watchTitle} onWatchLive={watchLive} />;
     case 'watch':
-      return <Watch src={screen.src} kind={screen.kind} title={screen.title} onBack={back} />;
+      return <Watch src={screen.src} kind={screen.kind} title={screen.title} onBack={back} onNativeClosed={nativeClosed} />;
   }
 }
 
-function Watch({ src, kind, title, onBack }: { src: string; kind: 'ts' | 'hls'; title: string; onBack: () => void }) {
+function Watch({ src, kind, title, onBack, onNativeClosed }: { src: string; kind: 'ts' | 'hls'; title: string; onBack: () => void; onNativeClosed: (closed: PlayerClosed) => void }) {
   useKeys((key) => {
     if (key !== 'Escape' && key !== 'Backspace') return false;
     onBack();
@@ -82,10 +87,12 @@ function Watch({ src, kind, title, onBack }: { src: string; kind: 'ts' | 'hls'; 
   });
   useEffect(() => {
     if (!native) return;
-    window.addEventListener(NATIVE_PLAYER_CLOSED, onBack);
+    // Older versions of the app send an event without details.
+    const onClosed = (e: Event) => onNativeClosed((e as CustomEvent<PlayerClosed | undefined>).detail ?? {});
+    window.addEventListener(NATIVE_PLAYER_CLOSED, onClosed);
     native.play(src, kind, title);
-    return () => window.removeEventListener(NATIVE_PLAYER_CLOSED, onBack);
-  }, [src, kind, title, onBack]);
+    return () => window.removeEventListener(NATIVE_PLAYER_CLOSED, onClosed);
+  }, [src, kind, title, onNativeClosed]);
 
   if (native) return <div className="watch" />;
   return (

@@ -15,11 +15,12 @@ sub init()
     m.badgeBox = uiRect(m.badge, 0, 0, 10, 30, m.colors.badge)
     m.badgeText = uiLabel(m.badge, 9, 0, 0, 30, 18, m.colors.white, true)
 
-    m.banner = m.top.createChild("Group")
-    uiRect(m.banner, 0, 0, 1920, 130, m.colors.badge)
-    m.bannerText = uiLabel(m.banner, 72, 42, 1600, 60, 40, m.colors.white, true)
+    m.banner = m.top.createChild("InfoBanner")
+    m.banner.observeField("action", "onBannerAction")
+    for each field in ["availableSubtitleTracks", "availableAudioTracks", "currentSubtitleTrack", "currentAudioTrack", "globalCaptionMode"]
+        m.video.observeField(field, "onTracks")
+    end for
 
-    m.bannerTimer = newTimer(4, "hideBanner")
     m.retryTimer = newTimer(1, "onRetry")
     m.stallTimer = newTimer(20, "retry")
     m.healthyTimer = newTimer(10, "onHealthy")
@@ -51,7 +52,8 @@ sub watchLive(args as object)
     m.title = args.title
     m.mode = "live"
     layout()
-    showBanner()
+    m.banner.callFunc("setChannel", args)
+    m.banner.callFunc("showBar")
     loadLive(args.key)
 end sub
 
@@ -77,19 +79,76 @@ sub hide()
 end sub
 
 function handleKey(key as string) as boolean
+    if m.mode = "live" and m.banner.isOpen and key <> "play" then return m.banner.callFunc("handleKey", key)
     if key = "back"
         closeFullScreen()
         return true
     end if
     if m.mode <> "live" then return true
+    if key = "OK" and m.failed <> true
+        m.banner.callFunc("openMenu")
+        return true
+    end if
     if key = "play"
         togglePause()
-    else if key = "OK" and m.failed = true
+    else if key = "OK"
         m.retries = 0
         startLive()
     end if
-    showBanner()
+    m.banner.callFunc("showBar")
     return true
+end function
+
+sub onBannerAction(event as object)
+    action = event.getData()
+    if action.do = "tune"
+        watchLive({ key: action.key, title: action.title })
+        m.top.switched = { key: action.key, title: action.title }
+    else if action.do = "moreInfo"
+        closeFullScreen()
+        m.top.moreInfo = action.id
+    else if action.do = "captions"
+        ' Roku has one captions switch for all apps, the same one as in its own settings.
+        if action.id = ""
+            m.video.globalCaptionMode = "Off"
+        else
+            m.video.subtitleTrack = action.id
+            m.video.globalCaptionMode = "On"
+        end if
+        onTracks()
+    else if action.do = "audio"
+        m.video.audioTrack = action.id
+        onTracks()
+    end if
+end sub
+
+' Passes the stream's captions and audio on to the banner's menu.
+sub onTracks()
+    if m.mode <> "live" then return
+    captions = []
+    for each track in listOf(m.video.availableSubtitleTracks)
+        captions.push({ id: track.TrackName, name: trackName([track.Description, track.Language], "Captions", captions.count()) })
+    end for
+    audio = []
+    for each track in listOf(m.video.availableAudioTracks)
+        audio.push({ id: track.Track, name: trackName([track.Name, track.Language], "Audio", audio.count()) })
+    end for
+    caption = asText(m.video.currentSubtitleTrack)
+    if caption = "" then caption = asText(m.video.subtitleTrack)
+    if caption = "" and captions.count() > 0 then caption = captions[0].id
+    m.banner.tracks = { captions: captions, captionsOn: m.video.globalCaptionMode = "On", caption: caption, audio: audio, audioId: asText(m.video.currentAudioTrack) }
+end sub
+
+function listOf(value as dynamic) as object
+    if type(value) = "roArray" then return value
+    return []
+end function
+
+function trackName(names as object, kind as string, index as integer) as string
+    for each name in names
+        if asText(name) <> "" then return asText(name)
+    end for
+    return kind + " " + (index + 1).toStr()
 end function
 
 sub closeFullScreen()
@@ -207,6 +266,7 @@ sub stopVideo()
     end for
     m.paused = false
     m.failed = false
+    m.banner.tracks = { captions: [], captionsOn: false, caption: "", audio: [], audioId: "" }
     if m.video.content <> invalid
         m.stopping = true
         m.video.control = "stop"
@@ -221,6 +281,7 @@ sub onState(event as object)
     state = event.getData()
     if state = "playing"
         setStatus("")
+        onTracks()
         m.stallTimer.control = "stop"
         m.healthyTimer.control = "start"
     else if state = "buffering"
@@ -257,7 +318,7 @@ sub layout()
     m.top.visible = m.mode <> "off"
     m.top.fullScreen = full
     m.badge.visible = false
-    if not full then hideBanner()
+    if m.mode <> "live" then m.banner.callFunc("closeBanner")
     if m.mode = "off" then return
 
     m.back.translation = [x, y]
@@ -284,16 +345,4 @@ end sub
 
 sub setStatus(text as string)
     m.status.text = text
-end sub
-
-sub showBanner()
-    if m.mode <> "live" then return
-    m.bannerText.text = m.title
-    m.banner.visible = true
-    m.bannerTimer.control = "stop"
-    m.bannerTimer.control = "start"
-end sub
-
-sub hideBanner()
-    m.banner.visible = false
 end sub

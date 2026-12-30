@@ -12,6 +12,8 @@ sub init()
     m.screens = m.top.createChild("Group")
     m.player = m.top.createChild("Player")
     m.player.observeField("closed", "onPlayerClosed")
+    m.player.observeField("switched", "onSwitched")
+    m.player.observeField("moreInfo", "onMoreInfo")
     m.notice = m.top.createChild("Group")
     uiLabel(m.notice, 0, 420, 1920, 60, 40, colors.white, true).horizAlign = "center"
     m.noticeText = uiText(m.notice, 360, 500, 1200, 5, 28, colors.muted)
@@ -202,6 +204,15 @@ sub onPlayerClosed()
     m.top.setFocus(true)
     if m.stack.count() > 0 then m.stack.peek().callFunc("tick")
     showLive()
+end sub
+
+sub onSwitched(event as object)
+    channel = event.getData()
+    tune(channel.key, channel.title)
+end sub
+
+sub onMoreInfo(event as object)
+    openScreen("DetailsScreen", { id: event.getData() })
 end sub
 
 function currentList() as string

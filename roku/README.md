@@ -24,6 +24,7 @@ A Roku holds one sideloaded app at a time.
 | D-pad, OK, Back | Move, choose, go back. Back on the guide leaves the app |
 | Rewind / Fast forward | Page up / down |
 | Play/Pause | Watch the selected show; pause while watching |
+| OK, on a live channel | Open the info banner: Info, CC, Last 4, Favorites, Audio |
 | * | Change the server address, from the guide |
 
 ## Build
@@ -41,6 +42,8 @@ Raise `build_version` in `manifest` for each release: Roku refuses to install an
 - `MainScene` keeps the stack of screens, gets every key press and passes it to the open screen, and repeats held keys.
 - Screens in `components/screens` keep their own focus. They ask `MainScene` for anything outside themselves through their `action` field.
 - `Player` is the only video node. The corner and full screen are the same stream at two sizes.
+- `InfoBanner` is the bar over a live channel. It asks `/api/now` what is on, and tells `Player` what was chosen through its
+  `action` field. The last channels and the favorites are kept on the Roku. `firetv/` has the same banner in `InfoBanner.kt`.
 - `ApiTask` makes the requests off the render thread and turns the server's times into seconds.
 
 The font is [Inter](https://rsms.me/inter/), under the SIL Open Font License (`fonts/OFL.txt`).

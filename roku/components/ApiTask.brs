@@ -52,6 +52,10 @@ sub shapeTimes(data as object, shape as string)
                 toSeconds(programme, ["start", "stop"])
             end for
         end for
+    else if shape = "now"
+        for each channel in data.channels
+            if channel.now <> invalid then toSeconds(channel.now, ["start", "stop"])
+        end for
     else if shape = "ondemand"
         for each item in data.items
             toSeconds(item, ["nextAiring"])
